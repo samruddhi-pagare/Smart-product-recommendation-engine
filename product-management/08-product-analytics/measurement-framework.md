@@ -37,3 +37,5 @@ Average order value, conversion overall, hide rate, opt-out rate, p95 latency, c
 ## Dashboard
 
 `streamlit run src/app.py` → Product analytics: historical business KPIs, offline metrics, demo funnel (your own local clicks) and a labelled A/B simulator.
+
+Decision use, the North Star proposal and sample sizes: [business impact framework](../18-customer-validation/BUSINESS_IMPACT_FRAMEWORK.md).

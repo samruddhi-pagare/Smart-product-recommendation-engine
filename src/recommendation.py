@@ -11,6 +11,11 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from src.data_processing import catalogue
 
 METHODS = ("popularity", "content", "collaborative", "hybrid")
+# A basket item counts double: chosen by src.session_eval under a rule written beforehand.
+# Views are not in the dataset, so they keep the weight of 1.
+BASKET_WEIGHT = 2.0
+# Experimental only: its cost was measured, its benefit cannot be with this data.
+DISMISS_PENALTY = 0.25
 
 
 @dataclass(frozen=True)
@@ -116,9 +121,17 @@ class Recommender:
         return parts[method] + 1e-4 * popular
 
     def history_vector(self, item_ids: list[str]) -> sparse.csr_matrix:
-        cols = [self.index[i] for i in item_ids if i in self.index]
+        cols = [self.index[i] for i in dict.fromkeys(item_ids) if i in self.index]
         data = np.ones(len(cols), np.float32)
         return sparse.csr_matrix((data, ([0] * len(cols), cols)), shape=(1, len(self.item_ids)))
+
+    def session_history(self, history: sparse.csr_matrix, viewed: list[str],
+                        basket: list[str]) -> sparse.csr_matrix:
+        """Purchase history plus what the shopper has viewed or put in the basket."""
+        for items, weight in ((viewed, 1.0), (basket, BASKET_WEIGHT)):
+            if items:
+                history = history.maximum(self.history_vector(items) * weight).tocsr()
+        return history
 
     def customer_history(self, customer_id: int) -> sparse.csr_matrix:
         row = self.customer_index.get(customer_id)
@@ -137,13 +150,22 @@ class Recommender:
 
     def recommend(self, history: sparse.csr_matrix, n: int = 8, method: str = "hybrid",
                   exclude_seen: bool = True, categories=None, max_price=None,
-                  max_per_category: int | None = None) -> list[dict]:
-        """Ranked products with a plain-language reason taken from the top signal."""
+                  max_per_category: int | None = None, exclude=(), dismissed=(),
+                  viewed=(), basket=()) -> list[dict]:
+        """Ranked products with a plain-language reason taken from the top signal.
+
+        `exclude` is never shown; `dismissed` also pushes down similarly named products;
+        `viewed` and `basket` only make the reason say where a product came from.
+        """
         parts = self.components(history)
         if history.nnz == 0:
             method = "popularity"  # cold start
         score = self.scores(history, method, parts)[0].astype(float)
+        for item in dismissed:
+            if item in self.index:
+                score -= DISMISS_PENALTY * self.content_sim[self.index[item]].toarray()[0]
         allowed = self._allowed(categories, max_price)
+        allowed[[self.index[i] for i in (*exclude, *dismissed) if i in self.index]] = False
         if exclude_seen:
             allowed[history.indices] = False
         score[~allowed] = -np.inf
@@ -151,7 +173,9 @@ class Recommender:
         if max_per_category:
             order = self._cap(order[np.isfinite(score[order])][:max(50, n)], max_per_category)
         order = order[:n]
-        return [self._card(i, history, method, parts) for i in order if np.isfinite(score[i])]
+        origin = {i: "which you viewed" for i in viewed}
+        origin.update({i: "in your basket" for i in basket})
+        return [self._card(i, history, method, parts, origin) for i in order if np.isfinite(score[i])]
 
     def _cap(self, order: np.ndarray, limit: int) -> list[int]:
         """Move products over the per-category limit to the back of the list."""
@@ -163,22 +187,23 @@ class Recommender:
         return chosen + spare
 
     def buy_again(self, history: sparse.csr_matrix, n: int = 4, categories=None,
-                  max_price=None) -> list[dict]:
+                  max_price=None, exclude=()) -> list[dict]:
         """The customer's own products, most recently bought first."""
         weight = history.toarray()[0]
         weight[~self._allowed(categories, max_price)] = 0
+        weight[[self.index[i] for i in exclude if i in self.index]] = 0
         order = np.argsort(-(weight + 1e-4 * self.popularity * (weight > 0)), kind="stable")[:n]
         return [{"item_id": self.item_ids[i], "name": self.items["name"].iloc[i],
                  "price": float(self.items["price"].iloc[i]), "category": self.items["category"].iloc[i],
                  "reason": "You have bought this before"} for i in order if weight[i] > 0]
 
     def _card(self, i: int, history: sparse.csr_matrix, method: str,
-              parts: dict[str, np.ndarray]) -> dict:
+              parts: dict[str, np.ndarray], origin: dict[str, str]) -> dict:
         row = self.items.iloc[i]
         return {"item_id": self.item_ids[i], "name": row["name"], "price": float(row["price"]),
-                "category": row["category"], "reason": self._reason(i, history, method, parts)}
+                "category": row["category"], "reason": self._reason(i, history, method, parts, origin)}
 
-    def _reason(self, i: int, history: sparse.csr_matrix, method: str, parts) -> str:
+    def _reason(self, i: int, history: sparse.csr_matrix, method: str, parts, origin) -> str:
         weights = dict(zip(("collaborative", "content", "popularity"), self.config.weights))
         if method == "hybrid":
             share = {name: weights[name] * parts[name][0, i] for name in weights}
@@ -189,10 +214,12 @@ class Recommender:
             return f"Popular with shoppers in the last {self.config.popularity_days} days"
         sim = self.cf_sim if signal == "collaborative" else self.content_sim
         links = sim[history.indices, i].toarray().ravel() * history.data
-        source = self.items["name"].iloc[history.indices[int(np.argmax(links))]].title()
+        nearest = history.indices[int(np.argmax(links))]
+        source = self.items["name"].iloc[nearest].title()
+        where = origin.get(self.item_ids[nearest])
         if signal == "collaborative":
-            return f"Often bought by people who bought {source}"
-        return f"Similar to {source}, from your history"
+            return f"Often bought by people who bought {source}" + (f", {where}" if where else "")
+        return f"Similar to {source}, {where or 'from your history'}"
 
     def similar(self, item_id: str, n: int = 4) -> list[dict]:
         """Related products for a product page (content + co-purchase)."""

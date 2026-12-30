@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Product | Brightnest (fictional) recommendation experience |
-| Version | 1.0 (MVP) |
+| Version | 1.1 (Phase 18) |
 | Date | 30 December 2026 |
 | Status | Built as a local demo; not released |
 | Owner | AI Product Manager (case study author) |
@@ -25,15 +25,17 @@ Returning buyers (reorder, find new lines) and new visitors (orient quickly). Ne
 |---|---|---|
 | FR1 | As a returning buyer I want new suggestions that fit me | Show up to 8 ranked products not already bought, viewed or in basket (experiment variant A instead ranks them by popularity) |
 | FR2 | As a new visitor I want a useful start | With no history, show products popular in the last 30 days; chosen interests limit them to those categories |
-| FR3 | As a shopper I want to know why | Every card shows one reason matching the highest-weighted signal behind it |
+| FR3 | As a shopper I want to know why | Every card shows one reason matching the highest-weighted signal behind it, naming views and basket as such; basket items count twice |
 | FR4 | As a shopper viewing a product I want alternatives | Show up to 4 similar products, never the product itself |
 | FR5 | As a restocker I want my usual items | For returning customers, show own past products, most recent first |
 | FR6 | As a shopper I want to see what is rising | Trending shelf ranks buyer growth over the previous 30 days, minimum 15 buyers |
 | FR7 | As a shopper I want to narrow results | Category and maximum-price filters apply to shelves and search |
-| FR8 | As a shopper I want control | Personalisation off-switch, "Not interested", reset |
+| FR8 | As a shopper I want control | Personalisation off-switch, "Not interested" with restore, basket list with remove, reset |
 | FR9 | As a shopper I want to see my preference signals | Page showing orders, typical price, category mix and session signals |
-| FR10 | As a PM I want to measure engagement | Log impression, click and add-to-basket with surface, user, variant, source and eligibility |
+| FR10 | As a PM I want to measure engagement | Log impression, click, add-to-basket and hide with surface, user, variant, source and eligibility |
 | FR11 | As a PM I want to judge the model | Dashboard shows business KPIs, offline metrics, demo funnel and labelled simulation |
+| FR12 | As a shopper I want fewer things like those I dismiss | Experimental switch, off by default; labelled on the shelf; excluded from experiment analysis |
+| FR13 | As a shopper I want my context kept, not carried to someone else | Chosen interest stays after a click; basket, search and filters clear when the customer changes |
 
 ## 5. Non-functional requirements
 - Recommendation computation p95 under 200 ms for one shopper.
@@ -72,6 +74,8 @@ See [measurement framework](../08-product-analytics/measurement-framework.md).
 | AC9 | Hybrid beats popularity with CI above zero | evaluation script | Pass |
 | AC12 | A returning user keeps the same variant; previews and opt-outs are not analysed | unit tests, browser check | Pass |
 | AC10 | Off-switch shows popularity only; hide removes a card | manual browser check, new visitor | Pass |
+| AC13 | Dismissals can be restored; basket items removed; product view opens where the shopper is | journey script, browser check | Pass |
+| AC14 | Two products per row on a 375 px screen | browser check | Pass |
 | AC11 | Usable by real shoppers | usability research | **Not done** |
 
 ## 11. Traceability matrix

@@ -1,5 +1,7 @@
 # Phase 15: Product Roadmap
 
+> Superseded by the [Phase 18 roadmap](../18-customer-validation/UPDATED_PRODUCT_ROADMAP.md); kept for history.
+
 Horizons are sequencing, not committed dates. Each step needs the evidence before it.
 
 | Horizon | Item | Value | Needs | Gate to start |

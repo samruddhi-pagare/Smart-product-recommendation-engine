@@ -18,4 +18,7 @@ Probability and impact: 1 (low) to 3 (high), by judgement. Severity = probabilit
 | Offline gains do not appear online | 2 | 3 | 6 | A/B test before rollout; stop rule | Experiment results |
 | Underpowered experiment | 3 | 2 | 6 | Feasible metric, stated detectable lift | Sample size tracking |
 
+| Dismissal penalty hides things the shopper wanted | 2 | 2 | 4 | Off by default, labelled, restorable | Restore actions, hide rate |
+| Basket weighting narrows the list to variants | 2 | 2 | 4 | Other shelves stay; measure diversity | Diversity, add-to-basket |
+
 Shared accounts and wholesale buyers ordering for many end-customers can make one ID's history unrepresentative; this is not handled.

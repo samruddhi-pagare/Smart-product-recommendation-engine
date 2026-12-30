@@ -44,7 +44,7 @@ For returning customers in the local experiment, variant A replaces "Picked for 
 
 ```
 ┌ Sidebar ────────┐ ┌ Search products ─────────────────────────────┐
-│ Brightnest      │ │ [ product panel, only after "View" ]         │
+│ Brightnest      │ │ [ "View" opens a dialog over the page ]      │
 │ Page            │ │ Picked for you                               │
 │ Browsing as     │ │ ┌────┐ ┌────┐ ┌────┐ ┌────┐                  │
 │ Personalise (●) │ │ │icon│ │icon│ │icon│ │icon│                  │
@@ -63,15 +63,17 @@ For returning customers in the local experiment, variant A replaces "Picked for 
 | Loading | Spinner with a message that the first run takes a few minutes |
 | New visitor | Interest picker; popular products in chosen interests |
 | Personalisation off | "Popular right now" with a note that it is off; history ignored |
-| View | Opens product panel and similar products; counts as a session signal |
+| View | Opens a dialog over the current position with similar products; counts as a session signal |
 | Add | Adds to session basket; counts as a session signal |
-| ✕ Not interested | Removes the product from all shelves for the session |
+| Not interested | Removes the product for the session and refills the shelf; restore under Your preferences |
 | Filters leave nothing | Message suggesting which filter to relax |
+| View basket | Lists items with a remove button |
+| Phone width | Two products per row |
 | Reset session | Clears views, basket and hidden items |
 
 ## Known design limitations
 
 - No product photography (the dataset has none); category icons stand in.
 - No checkout, accounts or stock levels.
-- "Hide" lasts for the session only and does not yet retrain or down-weight similar products.
+- "Not interested" lasts for the session only; down-ranking similar products is an experimental switch.
 - Accessibility has not been audited.

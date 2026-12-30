@@ -16,7 +16,7 @@ EXPERIMENT = "reco-home-v1"
 
 
 def context(customer_id: int | None, visitor_id: str, preview: str | None = None,
-            opted_out: bool = False) -> dict:
+            opted_out: bool = False, experimental: bool = False) -> dict:
     """Who is shopping, which variant they get and whether it counts for analysis.
 
     The variant is a pure function of the unit ID, so it persists without being
@@ -28,6 +28,8 @@ def context(customer_id: int | None, visitor_id: str, preview: str | None = None
         variant, source = "A", "opted_out"
     elif preview:
         variant, source = preview, "preview"
+    elif experimental:  # an untested ranking change must not enter the analysis
+        variant, source = assign(unit), "experimental"
     else:
         variant, source = assign(unit), "experiment"
     return {"unit": unit, "variant": variant, "source": source,

@@ -79,7 +79,7 @@ The demo assigns each user to a variant by hashing their ID, and logs events per
 No browsing, rating, stock or margin data; data from 2009 to 2011; wholesale-heavy; categories derived from names; no user research; not production-ready. → [Risk register](product-management/11-risk-management/risk-register.md)
 
 ## Roadmap
-Interviews and data fixes → event pipeline and A/B test → feedback signals → context-aware ranking. → [Roadmap](product-management/12-product-roadmap/product-roadmap.md)
+Customer interviews → catalogue, accessibility and event pipeline → A/B test → season-aware or learned ranking. → [Roadmap](product-management/18-customer-validation/UPDATED_PRODUCT_ROADMAP.md)
 
 ## Screenshots
 
@@ -101,6 +101,7 @@ python scripts/download_data.py
 python -m src.data_processing
 python -m src.evaluation
 python -m src.backtest
+python -m src.session_eval
 streamlit run src/app.py
 pytest -q
 ```
@@ -110,7 +111,13 @@ The first data build reads a large spreadsheet and takes a few minutes. Evaluati
 ## Documentation
 - [Final case study](reports/final-case-study.md)
 - [Product maturity audit](reports/product-audit-phase17.md)
-- [Customer research plan (pending)](product-management/02-product-discovery/research-plan.md)
+- [Phase 18 product review](reports/PHASE_18_PRODUCT_REVIEW.md)
+- [Customer validation strategy (research pending)](product-management/18-customer-validation/CUSTOMER_VALIDATION_STRATEGY.md)
+- [Recommendation feedback strategy](product-management/18-customer-validation/RECOMMENDATION_FEEDBACK_STRATEGY.md)
+- [Business impact framework](product-management/18-customer-validation/BUSINESS_IMPACT_FRAMEWORK.md)
+- [Customer research findings template (empty until research is run)](product-management/18-customer-validation/CUSTOMER_RESEARCH_FINDINGS_TEMPLATE.md)
+- [Updated product roadmap](product-management/18-customer-validation/UPDATED_PRODUCT_ROADMAP.md)
+- [Phase 18 screenshots](reports/phase18-screenshots/README.md)
 - [Product validation report](reports/product-validation-report.md)
 - [Repository audit](reports/AUDIT_REPORT.md)
 - [Product design](product-management/06-product-design/product-design.md)

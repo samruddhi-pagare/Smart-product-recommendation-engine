@@ -14,6 +14,8 @@
 | Guardrails | Overall conversion, average order value, p95 latency, hide and opt-out rates |
 | Test | Two-sided two-proportion z-test, α = 0.05, power 80%; check sample ratio mismatch first |
 
+Since Phase 18, treatment B counts basket items twice. No traffic had been collected. Click, add and hide rates per arm are now shown in the demo.
+
 Both arms keep "Buy it again", similar products and trending; only the home shelf ranking and its reasons differ.
 
 ## Assignment and instrumentation (implemented in the demo)
@@ -23,11 +25,11 @@ Both arms keep "Buy it again", similar products and trending; only the home shel
 | Unit | Returning customer ID |
 | Assignment | SHA-256 of experiment name and unit ID; the same ID always gets the same variant |
 | Eligibility | Returning customers only. New visitors see identical lists in both arms |
-| Excluded | Manual previews and opted-out users |
+| Excluded | Manual previews, opted-out users and sessions using the experimental dismissal ranking |
 | Events | Unit, variant, source, eligibility, surface, item, event |
 | Primary metric | Eligible users who clicked the home shelf ÷ eligible users who saw it |
 
-Not implemented: authentication, a cross-device identity, traffic ramp, automated sample ratio check on live data, guardrail metrics (conversion, order value, latency), and analysis of the logged data. No experiment has been run.
+Not implemented: authentication, a cross-device identity, traffic ramp, automated sample ratio check on live data, conversion, order value and latency guardrails, and analysis of the logged data. No experiment has been run.
 
 ## Sample size
 

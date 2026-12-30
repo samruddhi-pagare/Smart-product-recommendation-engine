@@ -9,12 +9,13 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src.data_processing import ROOT
 
 EVENTS_DB = ROOT / "data" / "events.db"
-EVENT_TYPES = ("impression", "click", "add_to_basket")
+EVENT_TYPES = ("impression", "click", "add_to_basket", "hide")
 
 
 def business_kpis(df: pd.DataFrame) -> dict[str, float]:
@@ -59,6 +60,16 @@ def customer_preferences(df: pd.DataFrame, items: pd.DataFrame, customer_id: int
     }
 
 
+def revenue_test_size(df: pd.DataFrame, relative_lift: float, days: int = 90) -> dict:
+    """Customers per arm needed to detect a change in revenue per active customer."""
+    recent = df[df["date"] > df["date"].max() - pd.Timedelta(days=days)]
+    spend = (recent["quantity"] * recent["price"]).groupby(recent["customer_id"]).sum()
+    variation = float(spend.std() / spend.mean())
+    z = 1.959964 + 0.841621  # 5% two-sided significance, 80% power
+    return {"customers": int(spend.size), "mean": float(spend.mean()), "median": float(spend.median()),
+            "variation": variation, "per_group": int(np.ceil(2 * (z * variation / relative_lift) ** 2))}
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
@@ -85,7 +96,7 @@ def log_events(session: str, variant: str, surface: str, item_ids: list[str], ev
 
 
 def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
-    """Impressions, clicks, basket adds and rates for each recommendation surface."""
+    """Impressions, clicks, basket adds, dismissals and rates for each surface."""
     with closing(_connect(path)) as con:
         events = pd.read_sql("SELECT surface, event FROM events", con)
     if events.empty:
@@ -99,7 +110,7 @@ def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
 
 
 def experiment_summary(path: Path = EVENTS_DB) -> pd.DataFrame:
-    """Primary metric per arm: eligible users who saw the main shelf, and clicked it."""
+    """Per arm: eligible users who saw the main shelf, and who clicked, added or dismissed."""
     with closing(_connect(path)) as con:
         events = pd.read_sql("SELECT unit, variant, event FROM events WHERE source = 'experiment' "
                              "AND eligible = 1 AND surface = 'main'", con)
@@ -107,7 +118,10 @@ def experiment_summary(path: Path = EVENTS_DB) -> pd.DataFrame:
     for variant in ("A", "B"):
         arm = events[events["variant"] == variant]
         exposed = set(arm.loc[arm["event"] == "impression", "unit"])
-        clicked = set(arm.loc[arm["event"] == "click", "unit"]) & exposed
-        rows.append({"variant": variant, "exposed_users": len(exposed), "clicked_users": len(clicked),
-                     "click_rate": len(clicked) / len(exposed) if exposed else None})
+        did = {event: set(arm.loc[arm["event"] == event, "unit"]) & exposed
+               for event in ("click", "add_to_basket", "hide")}
+        rate = lambda event: len(did[event]) / len(exposed) if exposed else None
+        rows.append({"variant": variant, "exposed_users": len(exposed), "clicked_users": len(did["click"]),
+                     "click_rate": rate("click"), "add_rate": rate("add_to_basket"),
+                     "hide_rate": rate("hide")})
     return pd.DataFrame(rows)

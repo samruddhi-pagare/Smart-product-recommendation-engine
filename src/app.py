@@ -26,6 +26,14 @@ ACCENT = "#1F6F5C"
 CATEGORIES = [name for name, _ in CATEGORY_RULES] + [OTHER_CATEGORY]
 ICONS = dict(zip(CATEGORIES, ["🎄", "👜", "🕯️", "🍽️", "✉️", "🧸", "🌿", "🖼️", "🎁"]))
 
+METRIC_READINESS = [
+    ("Repeat purchase rate, average order value", "Historical baseline", "Already in the data"),
+    ("Recommendation coverage and relevance (NDCG)", "Offline estimate", "Already measured on past orders"),
+    ("Click, add-to-basket and dismissal rates", "Logged in this demo", "Real shoppers"),
+    ("Product discovery from recommendations", "Not measurable yet", "Impressions joined to orders"),
+    ("Purchase conversion, revenue per visitor", "Not measurable yet", "Checkout, visitor traffic, control group"),
+]
+
 st.set_page_config(page_title="Brightnest", page_icon="🪺", layout="wide")
 st.markdown("""<style>
 .block-container {max-width: 1180px; padding-top: 2.5rem;}
@@ -35,6 +43,12 @@ st.markdown("""<style>
 .meta {font-size: .8rem; opacity: .7;}
 .why {font-size: .8rem; color: #1F6F5C; line-height: 1.3; height: 5.2em; overflow: hidden;}
 .stButton button {padding-left: .2rem; padding-right: .2rem; min-width: 0;}
+@media (max-width: 640px) {  /* two products per row on phones */
+  [data-testid="stHorizontalBlock"]:has(.tile) {flex-direction: row; flex-wrap: wrap; gap: .5rem;}
+  [data-testid="stColumn"]:has(.tile) {min-width: calc(50% - .5rem) !important;
+                                       flex: 1 1 calc(50% - .5rem) !important;}
+  .why {height: 7.8em;}
+}
 </style>""", unsafe_allow_html=True)
 
 
@@ -57,6 +71,10 @@ state.setdefault("viewed", [])
 state.setdefault("hidden", set())
 state.setdefault("open_item", None)
 state.setdefault("seen", set())
+state.setdefault("open_from", None)
+state.setdefault("max_price", 50)
+# What one shopper typed or chose; cleared when the shopper changes.
+SHOPPER_WIDGETS = {"categories": [], "max_price": 50, "query": "", "interests": []}
 # A visitor ID kept in the address bar survives page reloads.
 if "visitor" not in st.query_params:
     st.query_params["visitor"] = uuid.uuid4().hex[:12]
@@ -69,20 +87,39 @@ def log(surface: str, item_ids: list[str], event: str) -> None:
                          source=who["source"], eligible=who["eligible"])
 
 
+def notify(message: str) -> None:
+    # Drawn by the next full run: drawing from a dialog callback crashes the page.
+    state.flash = message
+    state.refresh = True
+
+
 def open_item(item_id: str, surface: str) -> None:
     log(surface, [item_id], "click")
     state.open_item = item_id
+    state.open_from = surface
     state.viewed = [item_id] + [i for i in state.viewed if i != item_id][:19]
 
 
 def add_item(item_id: str, surface: str) -> None:
     log(surface, [item_id], "add_to_basket")
     state.basket.append(item_id)
-    st.toast("Added to basket")
+    notify("Added to basket")
 
 
-def hide_item(item_id: str) -> None:
+def hide_item(item_id: str, surface: str) -> None:
+    log(surface, [item_id], "hide")
     state.hidden.add(item_id)
+    notify("Hidden. Undo under Your preferences.")
+
+
+def close_item() -> None:
+    state.open_item = None
+
+
+def reset_session() -> None:
+    for key in ("basket", "viewed", "hidden", "open_item", "seen"):
+        state.pop(key, None)
+    state.update(SHOPPER_WIDGETS, penalise=False)
 
 
 def shelf(title: str, cards: list[dict], surface: str, note: str = "", limit: int = 8) -> None:
@@ -102,7 +139,7 @@ def shelf(title: str, cards: list[dict], surface: str, note: str = "", limit: in
         for column, card in zip(st.columns(4), cards[start:start + 4]):
             with column.container(border=True):
                 st.markdown(
-                    f"<div class='tile'>{ICONS[card['category']]}</div>"
+                    f"<div class='tile' aria-hidden='true'>{ICONS[card['category']]}</div>"
                     f"<div class='name'>{html.escape(card['name'].title())}</div>"
                     f"<div class='meta'>£{card['price']:.2f} · {card['category']}</div>"
                     f"<div class='why'>{html.escape(card['reason'])}</div>", unsafe_allow_html=True)
@@ -112,9 +149,13 @@ def shelf(title: str, cards: list[dict], surface: str, note: str = "", limit: in
                          width="stretch")
                 b.button("Add", key=f"a-{key}", on_click=add_item, args=(card["item_id"], surface),
                          type="primary", width="stretch")
-                st.button("Not interested", key=f"h-{key}", on_click=hide_item, args=(card["item_id"],),
+                st.button("Not interested", key=f"h-{key}", on_click=hide_item, args=(card["item_id"], surface),
                           type="tertiary", width="stretch")
 
+
+state.refresh = False
+if "flash" in state:
+    st.toast(state.pop("flash"))
 
 # -------------------------------------------------------------------- sidebar
 with st.sidebar:
@@ -130,83 +171,105 @@ with st.sidebar:
         customer = st.selectbox("Anonymised customer ID", frequent)
     personalise = st.toggle("Personalised recommendations", value=True,
                             help="Off shows popular products and ignores your history.")
+    penalise = st.toggle("Fewer like dismissed (experimental)", key="penalise", disabled=not personalise,
+                         help="Pushes down products named like ones you dismissed, in 'Picked for you' only. "
+                              "Not validated with shoppers, so it is left out of experiment data.")
     mode = st.selectbox("Home shelf", ["Experiment assignment", "Preview variant A", "Preview variant B"],
                         help="Previews are logged but never counted as experiment data.")
     state.context = experiment.context(
         customer, st.query_params["visitor"],
-        preview=None if mode == "Experiment assignment" else mode[-1], opted_out=not personalise)
+        preview=None if mode == "Experiment assignment" else mode[-1], opted_out=not personalise,
+        experimental=penalise and personalise)
     st.caption(f"Variant {state.context['variant']} · {state.context['source'].replace('_', ' ')}")
     # Session signals belong to one shopper and must not follow a switch.
     if state.get("unit") != state.context["unit"]:
         if "unit" in state:
             state.update(basket=[], viewed=[], hidden=set(), open_item=None, seen=set())
+            state.update(SHOPPER_WIDGETS)
         state.unit = state.context["unit"]
     st.divider()
-    chosen = st.multiselect("Categories", CATEGORIES, help="Derived from product names")
-    max_price = st.slider("Maximum price (£)", 1, 50, 50)
+    chosen = st.multiselect("Categories", CATEGORIES, key="categories", help="Derived from product names")
+    max_price = st.slider("Maximum price (£)", 1, 50, key="max_price")
     price_cap = None if max_price == 50 else max_price
     st.caption(f"Basket: {len(state.basket)} item(s)")
-    if st.button("Reset session"):
-        for key in ("basket", "viewed", "hidden", "open_item", "seen"):
-            state.pop(key, None)
-        st.rerun()
+    if state.basket:
+        with st.expander("View basket"):
+            for n, item_id in enumerate(state.basket):
+                name = model.items.at[item_id, "name"].title()
+                st.write(f"{name} · £{model.items.at[item_id, 'price']:.2f}")
+                st.button(f"Remove {name}", key=f"rm-{n}", on_click=state.basket.pop, args=(n,),
+                          type="tertiary")
+    st.button("Reset session", on_click=reset_session)
 
 filters = {"categories": chosen or None, "max_price": price_cap}
 
+@st.dialog("Product", width="large", on_dismiss=close_item)
+def product_dialog() -> None:
+    if state.pop("refresh", False):  # the basket or shelves changed behind the dialog
+        st.rerun()
+    item = model.items.loc[state.open_item]
+    st.subheader(item["name"].title())
+    st.write(f"£{item['price']:.2f} · {item['category']}")
+    # Credited to the shelf the shopper came from, so add-to-basket rates include it.
+    st.button("Add to basket", key="detail-add", type="primary",
+              on_click=add_item, args=(state.open_item, state.open_from))
+    related = [c for c in model.similar(state.open_item, 40)
+               if (not chosen or c["category"] in chosen)
+               and (price_cap is None or c["price"] <= price_cap)]
+    shelf("Similar products", related, "similar", limit=4)
+
+
 # ----------------------------------------------------------------------- shop
 if page == "Shop":
-    signals = state.viewed + state.basket
     history = model.customer_history(customer) if customer else model.history_vector([])
-    if signals:
-        history = history.maximum(model.history_vector(signals)).tocsr()
-
+    history = model.session_history(history, state.viewed, state.basket)
     if state.open_item:
-        item = model.items.loc[state.open_item]
-        with st.container(border=True):
-            left, right = st.columns([1, 4])
-            left.markdown(f"<div class='tile'>{ICONS[item['category']]}</div>", unsafe_allow_html=True)
-            right.subheader(item["name"].title())
-            right.write(f"£{item['price']:.2f} · {item['category']}")
-            right.button("Add to basket", key="detail-add", type="primary",
-                         on_click=add_item, args=(state.open_item, "product_page"))
-            right.button("Close", on_click=lambda: state.update(open_item=None))
-        related = [c for c in model.similar(state.open_item, 40)
-                   if (not chosen or c["category"] in chosen)
-                   and (price_cap is None or c["price"] <= price_cap)]
-        shelf("Similar products", related, "similar", limit=4)
+        product_dialog()
 
-    query = st.text_input("Search products", placeholder="e.g. lunch bag, lantern, wrapping paper")
+    query = st.text_input("Search products", key="query", placeholder="e.g. lunch bag, lantern, wrapping paper")
     if query:
         items = model.items[model.items["name"].str.contains(query, case=False, regex=False)]
         if chosen:
             items = items[items["category"].isin(chosen)]
         if price_cap:
             items = items[items["price"] <= price_cap]
+        items = items.drop(index=list(state.hidden), errors="ignore")
         ranked = sorted(items.index, key=lambda i: -model.popularity[model.index[i]])
         shelf(f"Results for “{query}”",
               [{"item_id": i, **items.loc[i][["name", "price", "category"]].to_dict(),
                 "reason": "Matches your search"} for i in ranked[:8]], "search")
 
+    wanted = chosen
+    if personalise and not customer:  # stays put after the first click
+        st.markdown("#### Tell us what you are shopping for")
+        interests = st.pills("Interests", CATEGORIES, selection_mode="multi", key="interests",
+                             label_visibility="collapsed")
+        wanted = chosen or list(interests or [])
+    picks = {"categories": wanted or None, "max_price": price_cap, "exclude": state.hidden,
+             "viewed": state.viewed, "basket": state.basket}
+
     if not personalise:
-        shelf("Popular right now", model.recommend(model.history_vector([]), 12, **filters), "main",
+        shelf("Popular right now",
+              model.recommend(model.history_vector([]), 12, exclude=state.hidden, **filters), "main",
               "Personalisation is off.")
     else:
         variant_b = state.context["variant"] == "B"
-        method = "hybrid" if variant_b else "popularity"
         if history.nnz == 0:  # identical in both arms
-            st.markdown("#### Tell us what you are shopping for")
-            interests = st.pills("Interests", CATEGORIES, selection_mode="multi", label_visibility="collapsed")
-            wanted = chosen or list(interests or [])
             shelf("Popular in your interests" if wanted else "Popular right now",
-                  model.recommend(history, 12, categories=wanted or None, max_price=price_cap), "main",
+                  model.recommend(history, 12, **picks), "main",
                   "You have no history yet, so these are ranked by recent popularity.")
         else:
+            dismissed = state.hidden if penalise and variant_b else ()
+            note = ("Based on purchases, views and basket. New to you only." if variant_b
+                    else "What other shoppers are buying. New to you only.")
+            if dismissed:
+                note += f" Experimental: fewer like the {len(dismissed)} you dismissed."
             shelf("Picked for you" if variant_b else "Popular right now",
-                  model.recommend(history, 12, method=method, max_per_category=category_cap, **filters),
-                  "main", "Based on purchases, views and basket. New to you only." if variant_b
-                  else "What other shoppers are buying. New to you only.")
+                  model.recommend(history, 12, method="hybrid" if variant_b else "popularity",
+                                  max_per_category=category_cap, dismissed=dismissed, **picks),
+                  "main", note)
         if customer:  # both arms keep it, so only the home shelf differs
-            own = model.buy_again(model.customer_history(customer), 4, **filters)
+            own = model.buy_again(model.customer_history(customer), 4, exclude=state.hidden, **filters)
             if own:
                 shelf("Buy it again", own, "buy_again", limit=4)
 
@@ -231,7 +294,14 @@ elif page == "Your preferences":
         st.info("New visitors have no purchase history. Views and basket items in this session are used.")
     st.write(f"**This session:** {len(state.viewed)} viewed, {len(state.basket)} in basket, "
              f"{len(state.hidden)} hidden.")
-    st.caption("Turn off “Personalised recommendations” in the sidebar to ignore all of it.")
+    if state.hidden:
+        st.subheader("Products you dismissed")
+        st.caption("Kept for this session only.")
+        for item_id in sorted(state.hidden):
+            name = model.items.at[item_id, "name"].title()
+            st.button(f"Show {name} again", key=f"u-{item_id}", on_click=state.hidden.discard,
+                      args=(item_id,))
+    st.caption("Turn off “Personalised recommendations” in the sidebar to stop using history, views and basket. Dismissed products stay hidden.")
 
 # ------------------------------------------------------------------ analytics
 else:
@@ -251,6 +321,13 @@ else:
         st.caption(f"Identified, completed product purchases only. Final month is partial. The top 10% of "
                    f"products earn {analytics.revenue_concentration(df):.0%} of revenue. These figures "
                    "describe the past; none is attributable to this recommender.")
+        st.subheader("What can be measured today")
+        st.dataframe(pd.DataFrame(METRIC_READINESS, columns=["Metric", "Status", "What is needed"]),
+                     hide_index=True, width="stretch")
+        size = analytics.revenue_test_size(df, 0.05)
+        st.caption(f"Spend per customer is very uneven (mean £{size['mean']:,.0f}, median £{size['median']:,.0f} "
+                   f"in the last 90 days). Detecting a 5% change in revenue per customer would need about "
+                   f"{size['per_group']:,} customers per group; only {size['customers']:,} bought in that window.")
     with ml:
         if not RESULTS.exists():
             st.warning("Run `python -m src.evaluation` to compute model metrics.")
@@ -282,8 +359,11 @@ else:
         st.caption("Events from people clicking this local demo. This proves the instrumentation works; "
                    "it is not customer behaviour.")
         st.subheader("Experiment instrumentation check")
-        st.dataframe(analytics.experiment_summary(), hide_index=True, width="stretch")
-        st.caption("Eligible users under real assignment, home shelf only. These are local test clicks, "
+        st.dataframe(analytics.experiment_summary().style.format(
+            {"click_rate": "{:.0%}", "add_rate": "{:.0%}", "hide_rate": "{:.0%}"}, na_rep="-"),
+            hide_index=True, width="stretch")
+        st.caption("Eligible users under real assignment, home shelf only. Click rate is the primary metric; "
+                   "add and hide rates are secondary and guardrail. These are local test clicks, "
                    "NOT experiment results.")
     with ab:
         st.warning("SIMULATION. No real experiment has been run. Rates below are assumptions you choose.")

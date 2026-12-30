@@ -174,3 +174,36 @@ def test_old_event_database_is_migrated(tmp_path):
                     "item_id TEXT, event TEXT)")
     analytics.log_events("s", "A", "main", ["1"], "impression", db)
     assert analytics.funnel(db).loc[0, "impression"] == 1
+
+
+def test_session_signals_explain_their_origin(model):
+    history = model.session_history(model.history_vector([]), [], ["10001", "10001"])
+    assert history.data.tolist() == [2.0]  # basket weight, duplicates counted once
+    card = model.recommend(history, 1, method="content", basket=["10001"])[0]
+    assert card["reason"].endswith("in your basket")
+    viewed = model.recommend(history, 1, method="content", viewed=["10001"])[0]
+    assert viewed["reason"].endswith("which you viewed")
+
+
+def test_dismissed_products_are_removed_and_similar_ones_pushed_down(model):
+    history = model.history_vector(["10004"])
+    hidden = [c["item_id"] for c in model.recommend(history, 4, exclude=["10001"])]
+    assert "10001" not in hidden and len(hidden) == 3
+    penalised = [c["item_id"] for c in model.recommend(history, 4, dismissed=["10001"])]
+    assert "10001" not in penalised
+    assert penalised.index("10002") >= hidden.index("10002")  # the other lunch bag
+    assert [c["item_id"] for c in model.buy_again(history, exclude=["10004"])] == []
+
+
+def test_experimental_ranking_is_never_analysed():
+    who = experiment.context(123, "abc", experimental=True)
+    assert who["source"] == "experimental" and not who["eligible"]
+
+
+def test_summary_reports_guardrail_rates(tmp_path):
+    db = tmp_path / "events.db"
+    real = {"unit": "c-1", "source": "experiment", "eligible": True}
+    for event in ("impression", "add_to_basket", "hide"):
+        analytics.log_events("s", "B", "main", ["1"], event, db, **real)
+    row = analytics.experiment_summary(db).set_index("variant").loc["B"]
+    assert row["add_rate"] == 1 and row["hide_rate"] == 1 and row["click_rate"] == 0

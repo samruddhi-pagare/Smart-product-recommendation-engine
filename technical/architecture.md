@@ -24,9 +24,10 @@ flowchart LR
 | `src/analytics.py` | KPIs, preferences, event log |
 | `src/experiment.py` | Assignment, sample size, tests, decision rule |
 | `src/backtest.py` | Multi-window evaluation under protocol v2 |
+| `src/session_eval.py` | Offline check of basket weight and dismissal cost |
 | `src/app.py` | Storefront and dashboard |
 
-**Request path:** history vector (past purchases plus session views and basket) → multiply by precomputed item similarities → weighted sum → filter → rank → attach reason.
+**Request path:** history vector (past purchases plus session views and basket, basket weighted 2) → multiply by precomputed item similarities → weighted sum → filter → rank → attach reason.
 
 **Note:** the app fits on all available data; offline metrics come from a model fitted only on data before the test window.
 

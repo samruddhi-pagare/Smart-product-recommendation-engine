@@ -83,3 +83,15 @@ These are decisions made while building the case study. No meetings or approvals
 - **Decision:** hash of experiment name and user ID; previews and opt-outs excluded; only returning customers eligible.
 - **Trade-off:** anonymous visitors are identified by a URL parameter, adequate for a demo only.
 - **Validation:** unit tests for persistence and balance; one browser check per arm.
+
+## D13. Count basket items twice
+- **Options:** equal weight; higher weight chosen offline; wait for logs.
+- **Decision:** weight 2, under a rule written before the run (see [feedback strategy](../18-customer-validation/RECOMMENDATION_FEEDBACK_STRATEGY.md)).
+- **Trade-off:** same-order proxy, not clicks; largest value tested.
+- **Validation:** part of treatment B in the A/B test.
+
+## D14. Dismissals affect ranking only on request
+- **Options:** hide only; always penalise similar products; optional switch.
+- **Decision:** switch, off by default, penalty 0.25 (lowest measured cost), excluded from experiments.
+- **Reasoning:** there is no dislike data, so benefit cannot be shown.
+- **Validation:** interviews, then hide rate in a test.
