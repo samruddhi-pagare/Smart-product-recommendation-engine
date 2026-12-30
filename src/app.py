@@ -17,6 +17,7 @@ import plotly.express as px
 import streamlit as st
 
 from src import analytics, experiment
+from src.backtest import RESULTS as BACKTEST
 from src.data_processing import CATEGORY_RULES, OTHER_CATEGORY, load_transactions
 from src.evaluation import RESULTS
 from src.recommendation import Config, Recommender
@@ -56,17 +57,26 @@ state.setdefault("viewed", [])
 state.setdefault("hidden", set())
 state.setdefault("open_item", None)
 state.setdefault("seen", set())
+# A visitor ID kept in the address bar survives page reloads.
+if "visitor" not in st.query_params:
+    st.query_params["visitor"] = uuid.uuid4().hex[:12]
 
 
 # ----------------------------------------------------------------- components
+def log(surface: str, item_ids: list[str], event: str) -> None:
+    who = state.context
+    analytics.log_events(state.session, who["variant"], surface, item_ids, event, unit=who["unit"],
+                         source=who["source"], eligible=who["eligible"])
+
+
 def open_item(item_id: str, surface: str) -> None:
-    analytics.log_events(state.session, state.variant, surface, [item_id], "click")
+    log(surface, [item_id], "click")
     state.open_item = item_id
     state.viewed = [item_id] + [i for i in state.viewed if i != item_id][:19]
 
 
 def add_item(item_id: str, surface: str) -> None:
-    analytics.log_events(state.session, state.variant, surface, [item_id], "add_to_basket")
+    log(surface, [item_id], "add_to_basket")
     state.basket.append(item_id)
     st.toast("Added to basket")
 
@@ -83,10 +93,11 @@ def shelf(title: str, cards: list[dict], surface: str, note: str = "", limit: in
     if not cards:
         st.info("No products match these filters. Try removing a category or raising the price limit.")
         return
-    fresh = [c["item_id"] for c in cards if (surface, c["item_id"]) not in state.seen]
-    if fresh:  # one impression per product, surface and session
-        analytics.log_events(state.session, state.variant, surface, fresh, "impression")
-        state.seen.update((surface, i) for i in fresh)
+    who = (state.context["unit"], state.context["variant"], state.context["source"], surface)
+    fresh = [c["item_id"] for c in cards if (*who, c["item_id"]) not in state.seen]
+    if fresh:  # one impression per user, variant, surface and product
+        log(surface, fresh, "impression")
+        state.seen.update((*who, i) for i in fresh)
     for start in range(0, len(cards), 4):
         for column, card in zip(st.columns(4), cards[start:start + 4]):
             with column.container(border=True):
@@ -119,7 +130,17 @@ with st.sidebar:
         customer = st.selectbox("Anonymised customer ID", frequent)
     personalise = st.toggle("Personalised recommendations", value=True,
                             help="Off shows popular products and ignores your history.")
-    state.variant = "B" if personalise else "A"
+    mode = st.selectbox("Home shelf", ["Experiment assignment", "Preview variant A", "Preview variant B"],
+                        help="Previews are logged but never counted as experiment data.")
+    state.context = experiment.context(
+        customer, st.query_params["visitor"],
+        preview=None if mode == "Experiment assignment" else mode[-1], opted_out=not personalise)
+    st.caption(f"Variant {state.context['variant']} · {state.context['source'].replace('_', ' ')}")
+    # Session signals belong to one shopper and must not follow a switch.
+    if state.get("unit") != state.context["unit"]:
+        if "unit" in state:
+            state.update(basket=[], viewed=[], hidden=set(), open_item=None, seen=set())
+        state.unit = state.context["unit"]
     st.divider()
     chosen = st.multiselect("Categories", CATEGORIES, help="Derived from product names")
     max_price = st.slider("Maximum price (£)", 1, 50, 50)
@@ -167,20 +188,24 @@ if page == "Shop":
                 "reason": "Matches your search"} for i in ranked[:8]], "search")
 
     if not personalise:
-        shelf("Popular right now", model.recommend(model.history_vector([]), 12, **filters), "popular",
+        shelf("Popular right now", model.recommend(model.history_vector([]), 12, **filters), "main",
               "Personalisation is off.")
-    elif history.nnz == 0:
-        st.markdown("#### Tell us what you are shopping for")
-        interests = st.pills("Interests", CATEGORIES, selection_mode="multi", label_visibility="collapsed")
-        wanted = chosen or list(interests or [])
-        shelf("Popular in your interests" if wanted else "Popular right now",
-              model.recommend(history, 12, categories=wanted or None, max_price=price_cap), "cold_start",
-              "You have no history yet, so these are ranked by recent popularity.")
     else:
-        shelf("Picked for you",
-              model.recommend(history, 12, max_per_category=category_cap, **filters), "for_you",
-              "Based on purchases, views and basket in this session. New to you only.")
-        if customer:
+        variant_b = state.context["variant"] == "B"
+        method = "hybrid" if variant_b else "popularity"
+        if history.nnz == 0:  # identical in both arms
+            st.markdown("#### Tell us what you are shopping for")
+            interests = st.pills("Interests", CATEGORIES, selection_mode="multi", label_visibility="collapsed")
+            wanted = chosen or list(interests or [])
+            shelf("Popular in your interests" if wanted else "Popular right now",
+                  model.recommend(history, 12, categories=wanted or None, max_price=price_cap), "main",
+                  "You have no history yet, so these are ranked by recent popularity.")
+        else:
+            shelf("Picked for you" if variant_b else "Popular right now",
+                  model.recommend(history, 12, method=method, max_per_category=category_cap, **filters),
+                  "main", "Based on purchases, views and basket. New to you only." if variant_b
+                  else "What other shoppers are buying. New to you only.")
+        if customer:  # both arms keep it, so only the home shelf differs
             own = model.buy_again(model.customer_history(customer), 4, **filters)
             if own:
                 shelf("Buy it again", own, "buy_again", limit=4)
@@ -233,11 +258,20 @@ else:
             saved = json.loads(RESULTS.read_text(encoding="utf-8"))
             table = pd.DataFrame(saved["test"]).T
             st.dataframe(table.style.format("{:.4f}"), width="stretch")
-            st.plotly_chart(px.bar(x=table.index, y=table["ndcg"], title="NDCG@10 on the held-out 90 days",
+            st.plotly_chart(px.bar(x=table.index, y=table["ndcg"], title="NDCG@10 on the final 90 days",
                                    color_discrete_sequence=[ACCENT]).update_layout(xaxis_title=None, yaxis_title=None),
                             width="stretch")
             st.caption(f"{saved['split']['evaluated_customers']:,} customers, products new to each customer. "
+                       "This window was examined more than once, and the baselines here reuse the hybrid's "
+                       "settings, which flatters the hybrid; see the backtest below. "
                        "Offline accuracy does not show that the business will benefit.")
+            if BACKTEST.exists():
+                folds = json.loads(BACKTEST.read_text(encoding="utf-8"))["folds"]
+                st.subheader("Backtest (NDCG@10, each method tuned separately)")
+                st.dataframe(pd.DataFrame(
+                    [{"window": f"{f['window'][0]} to {f['window'][1]}",
+                      **{m: round(v["ndcg"], 4) for m, v in f["scored"].items()}}
+                     for f in (folds["F0"], folds["F2"], folds["F3"])]), hide_index=True, width="stretch")
     with demo:
         table = analytics.funnel()
         if table.empty:
@@ -247,15 +281,20 @@ else:
                          hide_index=True, width="stretch")
         st.caption("Events from people clicking this local demo. This proves the instrumentation works; "
                    "it is not customer behaviour.")
+        st.subheader("Experiment instrumentation check")
+        st.dataframe(analytics.experiment_summary(), hide_index=True, width="stretch")
+        st.caption("Eligible users under real assignment, home shelf only. These are local test clicks, "
+                   "NOT experiment results.")
     with ab:
         st.warning("SIMULATION. No real experiment has been run. Rates below are assumptions you choose.")
         a, b, c, d = st.columns(4)
         baseline = a.number_input("Assumed control click rate", 0.005, 0.5, 0.20, 0.01, format="%.3f")
-        mde = b.number_input("Detectable lift (for sizing)", 0.01, 0.5, 0.22, 0.01)
+        mde = b.number_input("Detectable lift (for sizing)", 0.01, 0.5, 0.25, 0.01)
         worthwhile = c.number_input("Minimum worthwhile lift", 0.01, 0.5, 0.10, 0.01)
-        lift = d.number_input("Assumed true lift", -0.2, 0.5, 0.22, 0.01)
+        lift = d.number_input("Assumed true lift", -0.2, 0.5, 0.25, 0.01)
         n = experiment.sample_size_per_group(baseline, mde)
         st.metric("Customers needed per group (80% power, 5% significance)", f"{n:,}")
+        st.caption("This data has only about 650 to 1,150 returning customers per group in a 90-day window.")
         out = experiment.simulate(baseline, lift, n, min_lift=worthwhile)
         low, high = out["ci95"]
         st.write(f"Simulated control {out['rate_a']:.2%}, treatment {out['rate_b']:.2%}, difference "

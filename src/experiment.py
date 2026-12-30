@@ -12,7 +12,29 @@ import numpy as np
 from scipy.stats import chi2, norm
 
 
-def assign(customer_id: str, experiment: str = "reco-home-v1") -> str:
+EXPERIMENT = "reco-home-v1"
+
+
+def context(customer_id: int | None, visitor_id: str, preview: str | None = None,
+            opted_out: bool = False) -> dict:
+    """Who is shopping, which variant they get and whether it counts for analysis.
+
+    The variant is a pure function of the unit ID, so it persists without being
+    stored. Only returning customers are eligible: with no history the two
+    arms show the same popular list.
+    """
+    unit = f"c-{customer_id}" if customer_id is not None else f"v-{visitor_id}"
+    if opted_out:
+        variant, source = "A", "opted_out"
+    elif preview:
+        variant, source = preview, "preview"
+    else:
+        variant, source = assign(unit), "experiment"
+    return {"unit": unit, "variant": variant, "source": source,
+            "eligible": customer_id is not None and source == "experiment"}
+
+
+def assign(customer_id: str, experiment: str = EXPERIMENT) -> str:
     """Stable 50/50 assignment by hashing the randomisation unit."""
     digest = hashlib.sha256(f"{experiment}:{customer_id}".encode()).digest()
     return "B" if digest[0] % 2 else "A"

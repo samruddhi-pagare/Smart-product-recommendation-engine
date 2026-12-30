@@ -41,6 +41,8 @@ Dropping rows without a customer ID removes about a fifth of the data, possibly 
 | Test (90 days) | 9 December 2011 | Report |
 
 ## Leakage controls
+This table is the v1 split; the later [backtest](evaluation-protocol-v2.md) scores two earlier windows as well.
+
 Time-ordered split; similarities, popularity, names and prices are computed only from data before the evaluated window. Test users without prior history are excluded from ranking metrics (596) and reported. 7.2% of test rows are products unseen in training and cannot be recommended.
 
 ## Representativeness

@@ -13,13 +13,13 @@
 | New product | No | Yes | No | Partly (content) |
 | Explainability | "Popular" | "Similar to X" | "Bought with X" | Dominant signal |
 | Cost here | Very low | Low | Low | Low (about 6 s fit) |
-| NDCG@10 (test) | 0.052 | 0.070 | 0.074 | **0.089** |
+| NDCG@10 (v1, shared settings) | 0.052 | 0.070 | 0.074 | **0.089** |
 
 ## Decision: weighted hybrid
 
 `score = 0.2 × collaborative + 0.4 × content + 0.4 × popularity`, each scaled to 0..1 per shopper. Purchase history decays with a 60-day half-life; 50 neighbours per product; popularity window 30 days. All chosen by grid search on the validation window.
 
-It was selected because it beat every single-signal model, stays explainable, needs no special hardware, and degrades to popularity when there is no history. Matrix factorisation and neural models were **not** evaluated; they may score higher, but add training cost and weaker explanations before any live value is shown.
+It was selected because it scored highest, though only slightly above collaborative filtering (+3% to +8% in the [backtest](../../technical/model-evaluation.md), where the best weights varied by season), stays explainable, needs no special hardware, and degrades to popularity when there is no history. Matrix factorisation and neural models were **not** evaluated; they may score higher, but add training cost and weaker explanations before any live value is shown.
 
 The chosen half-life and neighbour count sit at the edge of the searched grid, so a wider search might improve further.
 

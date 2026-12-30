@@ -9,9 +9,9 @@
 
 **Question:** can personalisation improve product discovery over a best-seller list, without losing customer trust?
 
-**Answer so far:** offline, yes. A hybrid recommender beat popularity by **71% on NDCG@10** (0.089 vs 0.052) on 90 days of unseen purchases, and at least one suggestion was bought by **40% of shoppers vs 27%**. Whether this raises sales is **unknown** until tested live.
+**Answer so far:** offline, probably. With every method tuned separately, a hybrid recommender predicted new purchases better than a best-seller list in all three time windows tested: **+35% NDCG@10** on the final 90 days, +79% and +120% on two earlier ones. Its edge over plain collaborative filtering is small (+3% to +8%). Whether any of this changes what shoppers do is **unknown**.
 
-**Recommendation:** run a controlled A/B test before investing further.
+**Recommendation:** interview customers first; then decide whether an A/B test is worth running at this traffic.
 
 ## Business problem and opportunity
 Shoppers facing about 4,600 products are assumed to see mostly the same popular items. The data shows 72% of customers reorder and the top 10% of products earn 62% of revenue, so there is both history to learn from and a long tail to surface. → [Business understanding](product-management/01-business-understanding/business-understanding.md)
@@ -50,24 +50,27 @@ flowchart LR
 
 ## Model evaluation
 
-| Method | NDCG@10 | Precision@10 | Hit rate | Coverage |
-|---|---|---|---|---|
-| Popularity (baseline) | 0.052 | 0.047 | 27.5% | 1.5% |
-| Content | 0.070 | 0.059 | 32.6% | 52.6% |
-| Collaborative | 0.074 | 0.065 | 37.8% | 23.8% |
-| **Hybrid** | **0.089** | **0.077** | **40.4%** | 27.1% |
+NDCG@10, each method tuned on the window before the one scored ([protocol](technical/evaluation-protocol-v2.md)):
 
-Absolute accuracy is modest: fewer than 1 in 10 suggestions were later bought. → [Full evaluation](technical/model-evaluation.md)
+| Method | Mar–Jun 2011 | Dec 2010–Mar 2011 | Sep–Dec 2011 (examined before) |
+|---|---|---|---|
+| Popularity | 0.053 | 0.040 | 0.068 |
+| Content | 0.052 | 0.048 | 0.071 |
+| Collaborative | 0.092 | 0.084 | 0.085 |
+| **Hybrid** | **0.095** | **0.089** | **0.091** |
+
+The two earlier windows are a retrospective check, not a clean holdout. Accuracy is modest: fewer than 1 in 10 of the top ten items were later bought. → [Full evaluation](technical/model-evaluation.md)
 
 ## Product analytics
 Business KPIs (from history) are kept separate from offline ML metrics; click and conversion metrics need live traffic. → [Measurement framework](product-management/08-product-analytics/measurement-framework.md)
 
 ## Experimentation
-With about 2,900 active customers a quarter, a conversion test would be hopelessly underpowered. The plan uses customer click rate and can detect about a 22% lift. All experiment outcomes shown are **simulated**. → [A/B plan](product-management/09-experimentation/ab-test-plan.md)
+The demo assigns each user to a variant by hashing their ID, and logs events per user. Only returning customers are eligible: roughly 650 to 1,150 per arm per quarter, enough to detect only a **25% to 33% lift** in click rate. No experiment has been run; outcomes shown are **simulated**. → [A/B plan](product-management/09-experimentation/ab-test-plan.md)
 
 ## Product decisions worth reading
-- **Buy it again got its own shelf** after evaluation showed a simple reorder list (0.327) beating the model (0.202) on repeat purchases.
-- **No diversity cap:** it looked almost free on test data but cost 8% on validation.
+- **Buy it again got its own shelf:** a simple reorder list beat the model on repeat purchases in every window.
+- **No diversity cap:** it failed a 1% accuracy rule on every tuning window.
+- **The first headline was wrong:** +71% over popularity became +35% once the baseline was tuned fairly.
 - **Click rate, not conversion,** as experiment metric.
 
 → [Decision register](product-management/10-product-decisions/decision-register.md)
@@ -97,6 +100,7 @@ pip install -r requirements.txt
 python scripts/download_data.py
 python -m src.data_processing
 python -m src.evaluation
+python -m src.backtest
 streamlit run src/app.py
 pytest -q
 ```
@@ -105,6 +109,8 @@ The first data build reads a large spreadsheet and takes a few minutes. Evaluati
 
 ## Documentation
 - [Final case study](reports/final-case-study.md)
+- [Product maturity audit](reports/product-audit-phase17.md)
+- [Customer research plan (pending)](product-management/02-product-discovery/research-plan.md)
 - [Product validation report](reports/product-validation-report.md)
 - [Repository audit](reports/AUDIT_REPORT.md)
 - [Product design](product-management/06-product-design/product-design.md)

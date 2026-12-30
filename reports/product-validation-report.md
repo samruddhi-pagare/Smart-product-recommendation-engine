@@ -11,7 +11,9 @@
 | Model evaluation | `python -m src.evaluation` on real data | Completed; hybrid beats baseline |
 | Dashboard | Viewed in browser against the results file | Model table matches |
 | User flows | Manual browser checks ([testing](../technical/testing.md)) | Main flows pass |
-| Automated tests | `pytest -q` | 13 passed |
+| Automated tests | `pytest -q` | 18 passed |
+| Backtest (protocol v2) | `python -m src.backtest` | Completed |
+| Experiment assignment | Unit tests and browser check of both arms | Pass |
 | Server log | Inspected after use | No errors |
 
 ## Requirements status
@@ -23,8 +25,8 @@ FR1 to FR11 are implemented. Acceptance criteria are in the [PRD](../product-man
 |---|---|
 | No customer research | Problem and personas unvalidated |
 | No live traffic or A/B test | Business value unknown |
-| `experiment.assign` is not wired into the app; the variant follows the manual toggle | No real randomisation |
-| Demo off-switch also hides "Buy it again" | Not usable as the experiment control |
+| Assignment has no authentication or cross-device identity; guardrails are not instrumented | Demo-grade experimentation only |
+| No untouched holdout; blend weights vary by season | Offline evidence is moderate |
 | "Not interested" only hides; does not affect ranking or persist | Weak feedback loop |
 | Categories derived by keywords, 917 products in "Other Gifts" | Filtering imperfect |
 | No stock or margin filtering | Could recommend unavailable items |

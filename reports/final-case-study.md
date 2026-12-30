@@ -22,19 +22,20 @@ Decide, as cheaply as possible, whether to invest, and define the product that w
 
 | Result | Value |
 |---|---|
-| NDCG@10, hybrid vs popularity | 0.089 vs 0.052 (+71%) |
-| Shoppers with at least one later-bought suggestion | 40% vs 27% |
-| Catalogue coverage | 27% vs 1.5% |
-| Latency (local) | p95 about 7 ms |
+| NDCG@10 gain over popularity, three windows | +35%, +79%, +120% |
+| NDCG@10 gain over collaborative filtering | +3% to +8% |
+| Final window: customers with a top-ten item among later purchases | 42% hybrid vs 35% popularity |
+| Catalogue coverage | 24% to 31% vs under 2% |
 | Business impact | **Unmeasured** |
 
 ## Judgement calls that mattered
 - A simple reorder list beat the model on repeat purchases, so reorder and discovery became separate features.
-- A diversity cap looked attractive on test data but failed on validation, so it was not adopted.
-- The obvious metric, conversion, was untestable at this traffic, so the experiment uses click rate and states what it cannot detect.
+- A diversity cap was rejected by a rule written before the check.
+- The first headline (+71%) compared against an under-tuned baseline; it was withdrawn.
+- Traffic is too low to detect modest lifts, and the plan says so.
 
 ## What I would do next
-Interview 8 to 12 buyers, add a category and stock feed, log two weeks of control traffic for a real baseline, then run the A/B test. Stop if it rules out a 10% lift.
+Interview buyers using the research plan, add a category and stock feed, log control traffic for a real baseline, then decide whether an A/B test can answer anything at that traffic.
 
 ## What this does not show
 Revenue impact, customer preference for explanations, performance on current consumer behaviour, or production engineering.

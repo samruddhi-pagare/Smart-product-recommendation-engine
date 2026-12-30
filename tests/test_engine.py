@@ -1,9 +1,13 @@
 """Unit tests on a small hand-made dataset (no download needed)."""
+import sqlite3
+from contextlib import closing
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from src import analytics, experiment
+from src.backtest import window
 from src.data_processing import categorise, clean
 from src.evaluation import Evaluation, choose_cap, ranking_metrics, temporal_split
 from src.recommendation import Config, Recommender
@@ -123,3 +127,50 @@ def test_choose_cap_respects_accuracy_floor():
     table = {"2": {"ndcg": 0.08, "diversity": 0.95}, "3": {"ndcg": 0.0995, "diversity": 0.93},
              "10": {"ndcg": 0.10, "diversity": 0.88}}
     assert choose_cap(table) == 3
+
+
+def test_fast_ndcg_matches_reference(model, monkeypatch):
+    import src.evaluation as evaluation
+    monkeypatch.setattr(evaluation, "K", 3)
+    ev = Evaluation(model, rows([(1, "10002", "2011-02-01"), (2, "10005", "2011-02-01")]))
+    top = ev.top_k(model.scores(ev.history, "hybrid", ev.parts), 3)
+    reference = np.mean([ranking_metrics(list(r), rel, 3)["ndcg"] for r, rel in zip(top, ev.relevant)])
+    monkeypatch.setattr(ev, "top_k", lambda scores: top)
+    assert ev.ndcg("hybrid") == pytest.approx(reference)
+
+
+def test_backtest_windows_are_ordered():
+    data = rows([(1, "10001", "2010-01-01"), (1, "10002", "2010-08-01"), (1, "10003", "2011-01-01")])
+    past, future = window(data, 1)
+    assert past["date"].max() < future["date"].min()
+    assert future["date"].max() <= data["date"].max() - pd.Timedelta(days=90)
+
+
+def test_assignment_is_persistent_balanced_and_scoped():
+    first = experiment.context(123, "abc")
+    assert first == experiment.context(123, "different-visitor-id")
+    assert first["source"] == "experiment" and first["eligible"]
+    share_b = np.mean([experiment.context(i, "x")["variant"] == "B" for i in range(4000)])
+    assert 0.47 < share_b < 0.53
+    assert not experiment.context(None, "abc")["eligible"]
+    assert not experiment.context(123, "abc", preview="B")["eligible"]
+    assert experiment.context(123, "abc", opted_out=True)["source"] == "opted_out"
+
+
+def test_experiment_summary_ignores_previews_and_other_shelves(tmp_path):
+    db = tmp_path / "events.db"
+    real = {"unit": "c-1", "source": "experiment", "eligible": True}
+    analytics.log_events("s", "B", "main", ["1"], "impression", db, **real)
+    analytics.log_events("s", "B", "trending", ["1"], "click", db, **real)
+    analytics.log_events("s", "B", "main", ["1"], "click", db, unit="c-2", source="preview")
+    table = analytics.experiment_summary(db).set_index("variant")
+    assert table.loc["B", "exposed_users"] == 1 and table.loc["B", "clicked_users"] == 0
+
+
+def test_old_event_database_is_migrated(tmp_path):
+    db = tmp_path / "events.db"
+    with closing(sqlite3.connect(db)) as con, con:
+        con.execute("CREATE TABLE events (ts TEXT, session TEXT, variant TEXT, surface TEXT, "
+                    "item_id TEXT, event TEXT)")
+    analytics.log_events("s", "A", "main", ["1"], "impression", db)
+    assert analytics.funnel(db).loc[0, "impression"] == 1

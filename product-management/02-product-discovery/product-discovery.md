@@ -39,27 +39,13 @@ Returning trade and gift buyers of a gift and homeware retailer, plus first-time
 | Pain | Evidence today | Confidence |
 |---|---|---|
 | Generic recommendations | Scenario premise | Low |
-| Re-finding past purchases | Data: buy-again ranking predicts repeat purchases far better than popularity (NDCG@10 0.327 vs 0.111). Shows repetition, not that finding items is painful | Medium |
+| Re-finding past purchases | Data: buy-again ranking predicts repeat purchases far better than popularity (v1 NDCG@10 0.327 vs 0.111, baseline not separately tuned). Shows repetition, not that finding items is painful | Medium |
 | New visitors get nothing relevant | Data: 21% of recent customers are new. Pain itself untested | Low |
 | Distrust of unexplained suggestions | None | Low |
 
-## Research questions
+## Research plan
 
-1. How do buyers look for new products today, and where do they give up?
-2. Do restockers want new-line suggestions on the home page, or only reorder tools?
-3. Do explanations change willingness to click?
-4. Which controls do people expect, and do they use them?
-
-## Methodology (not yet run)
-
-| Method | Sample | Answers |
-|---|---|---|
-| Semi-structured interviews | 8 to 12 across trade and gift buyers | Q1, Q2 |
-| Moderated test of the demo | 5 to 8 per segment | Q3, Q4 |
-| Intercept survey for new visitors | About 100 responses | Q1 |
-| Search-log and click analysis | All traffic, 4 weeks | Q1 |
-
-**Before any commercial decision:** run the interviews, confirm that discovery is a real and frequent pain, and replace these personas with observed ones.
+Research questions, participant criteria, interview script, survey, templates and the decision framework are in [research-plan.md](research-plan.md). **Status: pending, no participants yet.** Replace these personas with observed ones before any commercial decision.
 
 ## Discovery opportunities
 

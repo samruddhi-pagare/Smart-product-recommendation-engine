@@ -92,9 +92,16 @@ class Evaluation:
         return summary, per_user
 
     def ndcg(self, method: str) -> float:
+        # Same value as the mean of ranking_metrics()["ndcg"], computed in one pass.
         top = self.top_k(self.model.scores(self.history, method, self.parts))
-        return float(np.mean([ranking_metrics(list(row), rel)["ndcg"]
-                              for row, rel in zip(top, self.relevant)]))
+        if not hasattr(self, "_truth"):
+            self._truth = np.zeros((len(self.relevant), len(self.model.item_ids)), bool)
+            for row, items in enumerate(self.relevant):
+                self._truth[row, list(items)] = True
+        discounts = 1 / np.log2(np.arange(2, K + 2))
+        ideal = np.cumsum(discounts)[np.minimum(self._truth.sum(axis=1), K) - 1]
+        hits = np.take_along_axis(self._truth, top, axis=1)
+        return float(((hits * discounts).sum(axis=1) / ideal).mean())
 
     def run(self, method: str) -> tuple[dict[str, float], pd.DataFrame]:
         return self.measure(self.top_k(self.model.scores(self.history, method, self.parts)))

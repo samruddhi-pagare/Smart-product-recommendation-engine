@@ -17,7 +17,7 @@
 
 ## Offline ML metrics (K = 10, hits are products bought in the test window)
 
-| Metric | Formula | Relevance | Limitation | Hybrid |
+| Metric | Formula | Relevance | Limitation | Hybrid (v1 run) |
 |---|---|---|---|---|
 | Precision@K | hits ÷ K | How much of the list is right | Unbought is not necessarily irrelevant | 0.077 |
 | Recall@K | hits ÷ relevant items | How much demand is found | Low with large baskets | 0.043 |

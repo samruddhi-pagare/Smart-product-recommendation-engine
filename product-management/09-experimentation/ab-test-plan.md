@@ -6,7 +6,7 @@
 |---|---|
 | Objective | Decide whether personalised recommendations earn a rollout |
 | Hypothesis | Hybrid recommendations raise the share of customers who click a recommendation, compared with popularity |
-| Control (A) | "Popular right now" shelf |
+| Control (A) | Home shelf ranked by popularity |
 | Treatment (B) | Hybrid "Picked for you" with reasons |
 | Unit | Customer (signed-in ID), 50/50 by hash, so one person sees one experience |
 | Primary metric | Share of exposed customers with at least one recommendation click |
@@ -14,7 +14,20 @@
 | Guardrails | Overall conversion, average order value, p95 latency, hide and opt-out rates |
 | Test | Two-sided two-proportion z-test, α = 0.05, power 80%; check sample ratio mismatch first |
 
-Both arms should keep "Buy it again", so the test isolates the ranking change. The demo's off-switch is not that control: it also hides "Buy it again", so an experiment flag must be built separately.
+Both arms keep "Buy it again", similar products and trending; only the home shelf ranking and its reasons differ.
+
+## Assignment and instrumentation (implemented in the demo)
+
+| Item | Implementation |
+|---|---|
+| Unit | Returning customer ID |
+| Assignment | SHA-256 of experiment name and unit ID; the same ID always gets the same variant |
+| Eligibility | Returning customers only. New visitors see identical lists in both arms |
+| Excluded | Manual previews and opted-out users |
+| Events | Unit, variant, source, eligibility, surface, item, event |
+| Primary metric | Eligible users who clicked the home shelf ÷ eligible users who saw it |
+
+Not implemented: authentication, a cross-device identity, traffic ramp, automated sample ratio check on live data, guardrail metrics (conversion, order value, latency), and analysis of the logged data. No experiment has been run.
 
 ## Sample size
 
@@ -25,13 +38,15 @@ Baseline click rate is unknown; 20% is an **assumption** to replace with two wee
 | 5% | 5% | 122,124 |
 | 5% | 10% | 31,234 |
 | 20% | 10% | 6,510 |
-| 20% | 22% | 1,400 |
+| 20% | 25% | 1,094 |
 
-The dataset had about **2,900 active customers in its last 90 days** (about 1,450 per arm). So:
+Returning customers who bought in a 90-day window numbered **1,290 to 2,289** across the last four windows, or about **650 to 1,150 per arm**. That is an upper bound: not all of them will see the shelf.
 
-- A small lift in conversion **cannot be detected** at this size; conversion is a guardrail only, and even as a guardrail it will only catch large harm.
-- The feasible design detects about a **22% relative lift** in click rate.
-- **Duration:** about 90 days, assumed. That window spanned the holiday peak, so a quieter quarter may need longer. Run whole weeks and do not stop early on a promising p-value.
+- At a 20% baseline the test can detect only a **25% to 33% relative lift**.
+- Conversion changes are undetectable; guardrails would catch only large harm.
+- 180 days gives at most 2,572 eligible customers (about 1,290 per arm).
+
+**Recommendation:** run it only if a lift of 25% or more is plausible, or accept an inconclusive result in advance.
 
 ## Decision framework
 
@@ -46,14 +61,13 @@ Minimum worthwhile lift: 10% relative.
 
 ## Simulated decision behaviour
 
-2,000 simulated experiments per row, 1,400 customers per group, 20% baseline, guardrails assumed healthy:
+2,000 simulated experiments per row, 1,144 customers per group, 20% baseline, guardrails assumed healthy:
 
 | True lift (assumed) | Ship | Iterate | Stop |
 |---|---|---|---|
-| −10% | 0.1% | 24.6% | 75.2% |
-| 0% | 2.8% | 72.1% | 25.2% |
-| +10% | 25.7% | 71.5% | 2.9% |
-| +22% | 81.4% | 18.6% | 0% |
-| +30% | 96.7% | 3.3% | 0% |
+| 0% | 2.8% | 75.3% | 21.9% |
+| +10% | 22.4% | 74.2% | 3.3% |
+| +25% | 84.3% | 15.7% | 0% |
+| +35% | 98.1% | 1.9% | 0% |
 
-**Reading:** the design rarely ships a feature that does nothing, but will often say "Iterate" for a real but modest gain. Leadership should agree to that before the test, or extend its duration.
+**Reading:** a modest real gain will usually come out as "Iterate". The app's simulator draws a single example and is not a forecast.

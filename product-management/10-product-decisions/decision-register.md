@@ -20,7 +20,7 @@ These are decisions made while building the case study. No meetings or approvals
 ## D3. Algorithm: weighted hybrid
 - **Options:** popularity, content, collaborative, hybrid, neural.
 - **Decision:** hybrid.
-- **Reasoning:** NDCG@10 0.089 vs 0.074 next best; interval for gain over collaborative 0.010 to 0.019.
+- **Reasoning:** highest NDCG@10. The v1 margin over collaborative (0.089 vs 0.074) was overstated; tuned separately it is 0.091 vs 0.085 on that window and +3% to +6% on two earlier ones.
 - **Trade-offs:** coverage 27% vs 53% for content-only; more settings to maintain.
 - **Validation:** online test; monitor coverage.
 
@@ -30,7 +30,7 @@ These are decisions made while building the case study. No meetings or approvals
 - **Trade-off:** harder to explain, so hit rate is reported alongside.
 
 ## D5. Recommend only new items in the main shelf; separate "Buy it again"
-- **Context:** evaluation including repeat purchases showed a plain own-history ranking (0.327) far ahead of the hybrid (0.202).
+- **Context:** evaluation including repeat purchases showed a plain own-history ranking (0.327) far ahead of the hybrid (0.202). These are v1 figures; the backtest gives 0.327 and 0.206 on the same window.
 - **Options:** mix repeats into the main shelf; separate shelf; ignore repeats.
 - **Decision:** separate shelf.
 - **Reasoning:** reordering and discovery are different jobs; mixing would crowd out discovery and flatter model scores.
@@ -60,7 +60,7 @@ These are decisions made while building the case study. No meetings or approvals
 - **Validation:** spot-check, replace with a real taxonomy in V2.
 
 ## D9. Experiment primary metric: customer click rate, not conversion
-- **Reasoning:** about 1,450 customers per arm cannot detect realistic conversion changes.
+- **Reasoning:** about 650 to 1,150 customers per arm cannot detect realistic conversion changes.
 - **Trade-off:** clicks are a weaker proxy for money.
 - **Validation:** track conversion directionally; re-test with more traffic.
 
@@ -68,3 +68,18 @@ These are decisions made while building the case study. No meetings or approvals
 - **Options:** Streamlit; web app plus API.
 - **Decision:** Streamlit.
 - **Trade-off:** fast to build, not a production architecture.
+
+## D11. Re-evaluate under a written protocol
+- **Problem:** the test window had influenced D5 and D6, and baselines were not tuned separately.
+- **Options:** disclose only; write rules first and score two unused earlier windows; wait for new data.
+- **Decision:** the second, with disclosure that it is not a clean holdout.
+- **Outcome:** D3 holds weakly, D5 and D6 hold, and the headline gain was cut from +71% to +35% on the same window.
+- **Trade-off:** retrospective evidence; earlier windows miss the holiday peak.
+- **Not done:** the app was not retuned to these results.
+
+## D12. Experiment assignment by hashed user ID
+- **Problem:** the manual toggle was being logged as a variant.
+- **Options:** keep the toggle; store random draws; hash the user ID.
+- **Decision:** hash of experiment name and user ID; previews and opt-outs excluded; only returning customers eligible.
+- **Trade-off:** anonymous visitors are identified by a URL parameter, adequate for a demo only.
+- **Validation:** unit tests for persistence and balance; one browser check per arm.

@@ -23,6 +23,7 @@ flowchart LR
 | `src/evaluation.py` | Split, tune, metrics, segments, latency |
 | `src/analytics.py` | KPIs, preferences, event log |
 | `src/experiment.py` | Assignment, sample size, tests, decision rule |
+| `src/backtest.py` | Multi-window evaluation under protocol v2 |
 | `src/app.py` | Storefront and dashboard |
 
 **Request path:** history vector (past purchases plus session views and basket) → multiply by precomputed item similarities → weighted sum → filter → rank → attach reason.

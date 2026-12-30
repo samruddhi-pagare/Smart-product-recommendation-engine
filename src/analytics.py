@@ -65,17 +65,23 @@ def _connect(path: Path) -> sqlite3.Connection:
     con.execute("CREATE TABLE IF NOT EXISTS events ("
                 "ts TEXT DEFAULT CURRENT_TIMESTAMP, session TEXT, variant TEXT, "
                 "surface TEXT, item_id TEXT, event TEXT)")
+    existing = {row[1] for row in con.execute("PRAGMA table_info(events)")}
+    for column, kind in (("unit", "TEXT"), ("source", "TEXT"), ("eligible", "INTEGER")):
+        if column not in existing:  # databases created before assignment existed
+            con.execute(f"ALTER TABLE events ADD COLUMN {column} {kind}")
     return con
 
 
 def log_events(session: str, variant: str, surface: str, item_ids: list[str], event: str,
-               path: Path = EVENTS_DB) -> None:
+               path: Path = EVENTS_DB, *, unit: str = "", source: str = "preview",
+               eligible: bool = False) -> None:
     if event not in EVENT_TYPES:
         raise ValueError(f"Unknown event: {event}")
     with closing(_connect(path)) as con, con:
         con.executemany(
-            "INSERT INTO events (session, variant, surface, item_id, event) VALUES (?,?,?,?,?)",
-            [(session, variant, surface, item, event) for item in item_ids])
+            "INSERT INTO events (session, variant, surface, item_id, event, unit, source, eligible) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            [(session, variant, surface, item, event, unit, source, int(eligible)) for item in item_ids])
 
 
 def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
@@ -90,3 +96,18 @@ def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
     table["add_rate"] = table["add_to_basket"] / table["impression"].where(table["impression"] > 0)
     table.columns.name = None
     return table.reset_index()
+
+
+def experiment_summary(path: Path = EVENTS_DB) -> pd.DataFrame:
+    """Primary metric per arm: eligible users who saw the main shelf, and clicked it."""
+    with closing(_connect(path)) as con:
+        events = pd.read_sql("SELECT unit, variant, event FROM events WHERE source = 'experiment' "
+                             "AND eligible = 1 AND surface = 'main'", con)
+    rows = []
+    for variant in ("A", "B"):
+        arm = events[events["variant"] == variant]
+        exposed = set(arm.loc[arm["event"] == "impression", "unit"])
+        clicked = set(arm.loc[arm["event"] == "click", "unit"]) & exposed
+        rows.append({"variant": variant, "exposed_users": len(exposed), "clicked_users": len(clicked),
+                     "click_rate": len(clicked) / len(exposed) if exposed else None})
+    return pd.DataFrame(rows)

@@ -45,9 +45,9 @@ Clarity and control, not model sophistication. See [competitor analysis](../03-m
 
 | Criterion | Threshold | Status |
 |---|---|---|
-| NDCG@10 vs popularity | at least +20% | Met: +71% |
+| NDCG@10 vs popularity | at least +20% | Met: +35% to +120% across three windows, baselines tuned separately |
 | Catalogue coverage@10 | at least 10% | Met: 27% |
-| Recommendation latency, p95 | under 200 ms | Met locally: about 7 ms |
+| Recommendation latency, p95 | under 200 ms | Met locally: single-digit ms |
 | Every card has a reason | 100% | Met |
 | Live engagement lift | at least 10%, statistically supported | **Not tested** |
 

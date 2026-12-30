@@ -23,7 +23,7 @@ Returning buyers (reorder, find new lines) and new visitors (orient quickly). Ne
 
 | ID | User story | Requirement (testable) |
 |---|---|---|
-| FR1 | As a returning buyer I want new suggestions that fit me | Show up to 8 ranked products not already bought, viewed or in basket |
+| FR1 | As a returning buyer I want new suggestions that fit me | Show up to 8 ranked products not already bought, viewed or in basket (experiment variant A instead ranks them by popularity) |
 | FR2 | As a new visitor I want a useful start | With no history, show products popular in the last 30 days; chosen interests limit them to those categories |
 | FR3 | As a shopper I want to know why | Every card shows one reason matching the highest-weighted signal behind it |
 | FR4 | As a shopper viewing a product I want alternatives | Show up to 4 similar products, never the product itself |
@@ -32,7 +32,7 @@ Returning buyers (reorder, find new lines) and new visitors (orient quickly). Ne
 | FR7 | As a shopper I want to narrow results | Category and maximum-price filters apply to shelves and search |
 | FR8 | As a shopper I want control | Personalisation off-switch, "Not interested", reset |
 | FR9 | As a shopper I want to see my preference signals | Page showing orders, typical price, category mix and session signals |
-| FR10 | As a PM I want to measure engagement | Log impression, click and add-to-basket with surface and variant |
+| FR10 | As a PM I want to measure engagement | Log impression, click and add-to-basket with surface, user, variant, source and eligibility |
 | FR11 | As a PM I want to judge the model | Dashboard shows business KPIs, offline metrics, demo funnel and labelled simulation |
 
 ## 5. Non-functional requirements
@@ -70,6 +70,7 @@ See [measurement framework](../08-product-analytics/measurement-framework.md).
 | AC7 | Funnel computes CTR from logged events | unit test | Pass |
 | AC8 | p95 latency under 200 ms | evaluation script | Pass (one laptop) |
 | AC9 | Hybrid beats popularity with CI above zero | evaluation script | Pass |
+| AC12 | A returning user keeps the same variant; previews and opt-outs are not analysed | unit tests, browser check | Pass |
 | AC10 | Off-switch shows popularity only; hide removes a card | manual browser check, new visitor | Pass |
 | AC11 | Usable by real shoppers | usability research | **Not done** |
 

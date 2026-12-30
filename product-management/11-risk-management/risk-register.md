@@ -11,7 +11,7 @@ Probability and impact: 1 (low) to 3 (high), by judgement. Severity = probabilit
 | Misleading explanation | 2 | 2 | 4 | Reason derived from the dominant weighted signal | Spot checks, user research |
 | New shoppers or new products disadvantaged | 3 | 2 | 6 | Popular and interest fallback; content signal | Click rate for new visitors; impressions on new products |
 | Uneven quality across groups | 2 | 2 | 4 | Segment evaluation (1, 2-4, 5+ orders; UK vs non-UK: hybrid beat popularity in all) | Segment metrics each retrain |
-| Model drift and seasonality | 3 | 2 | 6 | Daily retrain, recency decay, popularity fallback | Weekly offline NDCG (validation 0.131 vs test 0.089) |
+| Model drift and seasonality | 3 | 2 | 6 | Daily retrain, recency decay, popularity fallback | Weekly offline NDCG; best blend weights differ sharply between seasons |
 | Data quality | 3 | 2 | 6 | Scripted cleaning with removal log | Row and removal counts per run |
 | Unsuitable or unavailable items shown | 2 | 2 | 4 | **Not mitigated:** no stock data. Add before release | Out-of-stock impressions |
 | Latency | 1 | 2 | 2 | Precomputed similarities (p95 about 7 ms locally) | p95 in production |

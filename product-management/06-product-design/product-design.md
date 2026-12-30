@@ -38,6 +38,8 @@ flowchart TD
   E --> I[Not interested] --> E
 ```
 
+For returning customers in the local experiment, variant A replaces "Picked for you" with popular products new to them; variant B is the flow above. Both keep "Buy it again".
+
 ## Wireframe: shop page
 
 ```
