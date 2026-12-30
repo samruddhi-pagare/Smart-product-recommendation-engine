@@ -179,3 +179,7 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Project data (downloaded/derived; see scripts/download_data.py)
+data/raw/
+data/processed/
+data/*.db

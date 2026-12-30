@@ -1,0 +1,125 @@
+"""Unit tests on a small hand-made dataset (no download needed)."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from src import analytics, experiment
+from src.data_processing import categorise, clean
+from src.evaluation import Evaluation, choose_cap, ranking_metrics, temporal_split
+from src.recommendation import Config, Recommender
+
+NAMES = {"10001": "RED LUNCH BAG", "10002": "BLUE LUNCH BAG", "10003": "CHRISTMAS STAR",
+         "10004": "GARDEN TROWEL", "10005": "WHITE CANDLE"}
+
+
+def rows(purchases):
+    return pd.DataFrame([
+        {"invoice": f"{c}-{d}", "item_id": i, "description": NAMES[i], "quantity": 1,
+         "date": pd.Timestamp(d), "price": 2.0, "customer_id": c, "country": "United Kingdom"}
+        for c, i, d in purchases])
+
+
+@pytest.fixture
+def model():
+    data = rows([(1, "10001", "2011-01-01"), (1, "10004", "2011-01-02"),
+                 (2, "10001", "2011-01-03"), (2, "10004", "2011-01-04"),
+                 (3, "10003", "2011-01-05"), (4, "10003", "2011-01-06"),
+                 (5, "10003", "2011-01-07"), (6, "10002", "2011-01-08"),
+                 (7, "10001", "2011-01-09"), (8, "10005", "2011-01-09")])
+    return Recommender(Config(neighbours=3, half_life_days=None, popularity_days=30)).fit(data)
+
+
+def test_clean_removes_cancellations_fees_and_anonymous_rows():
+    raw = pd.DataFrame({
+        "Invoice": ["1", "C2", "3", "4", "1"], "StockCode": ["10001", "10001", "POST", "10001", "10001"],
+        "Description": ["BAG"] * 5, "Quantity": [1, -1, 1, 1, 1],
+        "InvoiceDate": ["2011-01-01"] * 5, "Price": [1.0] * 5,
+        "Customer ID": [1, 1, 1, None, 1], "Country": ["UK"] * 5})
+    out, log = clean(raw)
+    assert len(out) == 1
+    assert log["removed_exact_duplicates"] == log["removed_cancellations"] == 1
+    assert log["removed_non_product_codes"] == log["removed_missing_customer_id"] == 1
+
+
+def test_categories():
+    assert categorise("RED LUNCH BAG") == "Bags & Accessories"
+    assert categorise("SOMETHING ELSE") == "Other Gifts"
+
+
+def test_cold_start_uses_popularity(model):
+    out = model.recommend(model.history_vector([]), 2)
+    assert out[0]["item_id"] in {"10001", "10003"}
+    assert out[0]["reason"].startswith("Popular")
+
+
+def test_recommendations_exclude_seen_and_respect_filters(model):
+    history = model.history_vector(["10001"])
+    ids = [c["item_id"] for c in model.recommend(history, 5)]
+    assert "10001" not in ids and len(ids) == len(set(ids))
+    only = model.recommend(history, 5, categories=["Christmas & Seasonal"])
+    assert [c["item_id"] for c in only] == ["10003"]
+    assert model.recommend(history, 5, max_price=1.0) == []
+
+
+def test_collaborative_and_content_find_different_neighbours(model):
+    history = model.history_vector(["10001"])
+    assert model.recommend(history, 1, method="collaborative")[0]["item_id"] == "10004"
+    assert model.recommend(history, 1, method="content")[0]["item_id"] == "10002"
+    assert "Red Lunch Bag" in model.recommend(history, 1, method="collaborative")[0]["reason"]
+
+
+def test_similar_never_returns_the_item_itself(model):
+    assert "10001" not in [c["item_id"] for c in model.similar("10001", 4)]
+
+
+def test_ranking_metrics_known_values():
+    m = ranking_metrics([5, 1, 7], {1, 9}, k=3)
+    assert m["precision"] == pytest.approx(1 / 3)
+    assert m["recall"] == 0.5
+    assert m["ndcg"] == pytest.approx((1 / np.log2(3)) / (1 + 1 / np.log2(3)))
+    assert m["map"] == 0.25
+    assert m["hit_rate"] == 1
+
+
+def test_temporal_split_has_no_overlap():
+    data = rows([(1, "10001", "2011-01-01"), (1, "10002", "2011-05-01"), (1, "10003", "2011-09-01")])
+    train, val, test = temporal_split(data)
+    assert train["date"].max() < val["date"].min() <= val["date"].max() < test["date"].min()
+    assert len(train) + len(val) + len(test) == len(data)
+
+
+def test_evaluation_ignores_already_owned_items(model):
+    future = rows([(1, "10001", "2011-02-01"), (1, "10002", "2011-02-01")])
+    ev = Evaluation(model, future)
+    assert ev.relevant == [{model.index["10002"]}]
+
+
+def test_event_funnel(tmp_path):
+    db = tmp_path / "events.db"
+    analytics.log_events("s", "B", "for_you", ["1", "2"], "impression", db)
+    analytics.log_events("s", "B", "for_you", ["1"], "click", db)
+    assert analytics.funnel(db).loc[0, "ctr"] == 0.5
+
+
+def test_experiment_maths_and_decisions():
+    assert 8000 < experiment.sample_size_per_group(0.10, 0.10) < 16000
+    assert experiment.assign("42") == experiment.assign("42")
+    win = experiment.two_proportion_test(500, 10000, 650, 10000)
+    assert experiment.decide(win, True, 0.05, 1.0)[0] == "Ship"
+    assert experiment.decide(win, False, 0.05, 1.0)[0] == "Stop"
+    assert experiment.decide(win, True, 0.05, 0.0)[0] == "Invalid"
+    flat = experiment.two_proportion_test(500, 10000, 505, 10000)
+    assert experiment.decide(flat, True, 0.05, 1.0)[0] == "Iterate"
+
+
+def test_category_cap_and_buy_again(model):
+    history = model.history_vector(["10004"])
+    capped = model.recommend(history, 4, max_per_category=1)
+    assert len(capped) == 4 and len({c["category"] for c in capped[:3]}) == 3
+    assert [c["item_id"] for c in model.buy_again(history)] == ["10004"]
+
+
+def test_choose_cap_respects_accuracy_floor():
+    table = {"2": {"ndcg": 0.08, "diversity": 0.95}, "3": {"ndcg": 0.0995, "diversity": 0.93},
+             "10": {"ndcg": 0.10, "diversity": 0.88}}
+    assert choose_cap(table) == 3

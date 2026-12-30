@@ -1,0 +1,92 @@
+"""Business KPIs from transactions, customer preferences and local demo events.
+
+Recommendation CTR and conversion cannot be computed from the transaction data
+(it has no impressions). They are computed only from events this demo records.
+"""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pandas as pd
+
+from src.data_processing import ROOT
+
+EVENTS_DB = ROOT / "data" / "events.db"
+EVENT_TYPES = ("impression", "click", "add_to_basket")
+
+
+def business_kpis(df: pd.DataFrame) -> dict[str, float]:
+    revenue = df["quantity"] * df["price"]
+    order_value = revenue.groupby(df["invoice"]).sum()
+    orders = df.groupby("customer_id")["invoice"].nunique()
+    return {
+        "revenue": float(revenue.sum()),
+        "orders": int(order_value.size),
+        "customers": int(orders.size),
+        "average_order_value": float(order_value.mean()),
+        "median_order_value": float(order_value.median()),
+        "repeat_customer_rate": float((orders > 1).mean()),
+        "products_per_order": float(df.groupby("invoice")["item_id"].nunique().mean()),
+    }
+
+
+def monthly_trend(df: pd.DataFrame) -> pd.DataFrame:
+    frame = df.assign(revenue=df["quantity"] * df["price"], month=df["date"].dt.to_period("M").dt.to_timestamp())
+    return (frame.groupby("month")
+            .agg(revenue=("revenue", "sum"), orders=("invoice", "nunique"), customers=("customer_id", "nunique"))
+            .reset_index())
+
+
+def revenue_concentration(df: pd.DataFrame, top_share: float = 0.1) -> float:
+    """Share of revenue earned by the best-selling `top_share` of products."""
+    by_item = (df["quantity"] * df["price"]).groupby(df["item_id"]).sum().sort_values(ascending=False)
+    n = max(1, int(round(len(by_item) * top_share)))
+    return float(by_item.iloc[:n].sum() / by_item.sum())
+
+
+def customer_preferences(df: pd.DataFrame, items: pd.DataFrame, customer_id: int) -> dict:
+    own = df[df["customer_id"] == customer_id]
+    if own.empty:
+        return {"orders": 0, "category_mix": pd.Series(dtype=float), "typical_price": None, "top_products": []}
+    category = own["item_id"].map(items["category"])
+    return {
+        "orders": int(own["invoice"].nunique()),
+        "category_mix": category.value_counts(normalize=True),
+        "typical_price": float(own["price"].median()),
+        "top_products": [str(items["name"].get(i, i)) for i in own["item_id"].value_counts().head(5).index],
+    }
+
+
+def _connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE IF NOT EXISTS events ("
+                "ts TEXT DEFAULT CURRENT_TIMESTAMP, session TEXT, variant TEXT, "
+                "surface TEXT, item_id TEXT, event TEXT)")
+    return con
+
+
+def log_events(session: str, variant: str, surface: str, item_ids: list[str], event: str,
+               path: Path = EVENTS_DB) -> None:
+    if event not in EVENT_TYPES:
+        raise ValueError(f"Unknown event: {event}")
+    with closing(_connect(path)) as con, con:
+        con.executemany(
+            "INSERT INTO events (session, variant, surface, item_id, event) VALUES (?,?,?,?,?)",
+            [(session, variant, surface, item, event) for item in item_ids])
+
+
+def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
+    """Impressions, clicks, basket adds and rates for each recommendation surface."""
+    with closing(_connect(path)) as con:
+        events = pd.read_sql("SELECT surface, event FROM events", con)
+    if events.empty:
+        return pd.DataFrame(columns=["surface", *EVENT_TYPES, "ctr", "add_rate"])
+    table = (events.groupby(["surface", "event"]).size().unstack(fill_value=0)
+             .reindex(columns=list(EVENT_TYPES), fill_value=0))
+    table["ctr"] = table["click"] / table["impression"].where(table["impression"] > 0)
+    table["add_rate"] = table["add_to_basket"] / table["impression"].where(table["impression"] > 0)
+    table.columns.name = None
+    return table.reset_index()

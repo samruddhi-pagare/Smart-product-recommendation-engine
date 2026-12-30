@@ -1,0 +1,33 @@
+{
+  "cleaning_log": {
+    "raw_rows": 1067371,
+    "removed_exact_duplicates": 34335,
+    "removed_missing_customer_id": 235151,
+    "removed_cancellations": 18390,
+    "removed_non_positive_qty_or_price": 70,
+    "removed_non_product_codes": 2848,
+    "removed_missing_description": 0,
+    "clean_rows": 776577
+  },
+  "date_min": "2009-12-01",
+  "date_max": "2011-12-09",
+  "customers": 5852,
+  "products": 4619,
+  "orders": 36594,
+  "countries": 41,
+  "uk_row_share": 0.9008868405837412,
+  "matrix_density": 0.017793714244871365,
+  "median_orders_per_customer": 3.0,
+  "single_order_customer_share": 0.27648667122351334,
+  "category_product_counts": {
+    "Other Gifts": 917,
+    "Kitchen & Dining": 847,
+    "Home Decor": 835,
+    "Bags & Accessories": 557,
+    "Lighting & Candles": 511,
+    "Stationery & Gift Wrap": 457,
+    "Christmas & Seasonal": 271,
+    "Garden & Outdoors": 137,
+    "Toys & Games": 87
+  }
+}

@@ -1,0 +1,263 @@
+"""Brightnest (fictional retailer) storefront demo and product analytics.
+
+Run: streamlit run src/app.py
+"""
+from __future__ import annotations
+
+import html
+import json
+import sys
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from src import analytics, experiment
+from src.data_processing import CATEGORY_RULES, OTHER_CATEGORY, load_transactions
+from src.evaluation import RESULTS
+from src.recommendation import Config, Recommender
+
+ACCENT = "#1F6F5C"
+CATEGORIES = [name for name, _ in CATEGORY_RULES] + [OTHER_CATEGORY]
+ICONS = dict(zip(CATEGORIES, ["🎄", "👜", "🕯️", "🍽️", "✉️", "🧸", "🌿", "🖼️", "🎁"]))
+
+st.set_page_config(page_title="Brightnest", page_icon="🪺", layout="wide")
+st.markdown("""<style>
+.block-container {max-width: 1180px; padding-top: 2.5rem;}
+.tile {font-size: 2.6rem; text-align: center; background: rgba(31,111,92,.10);
+       border-radius: 10px; padding: .9rem 0;}
+.name {font-weight: 600; line-height: 1.3; height: 3.9em; overflow: hidden; margin-top: .5rem;}
+.meta {font-size: .8rem; opacity: .7;}
+.why {font-size: .8rem; color: #1F6F5C; line-height: 1.3; height: 5.2em; overflow: hidden;}
+.stButton button {padding-left: .2rem; padding-right: .2rem; min-width: 0;}
+</style>""", unsafe_allow_html=True)
+
+
+@st.cache_resource(show_spinner="Preparing the catalogue (first run takes a few minutes)...")
+def load():
+    df = load_transactions()
+    config = Config()
+    if RESULTS.exists():
+        saved = json.loads(RESULTS.read_text(encoding="utf-8"))["config"]
+        config = Config(**{**saved, "weights": tuple(saved["weights"])})
+    cap = saved.get("category_cap") if RESULTS.exists() else None
+    return df, Recommender(config).fit(df), cap
+
+
+df, model, category_cap = load()
+state = st.session_state
+state.setdefault("session", uuid.uuid4().hex)
+state.setdefault("basket", [])
+state.setdefault("viewed", [])
+state.setdefault("hidden", set())
+state.setdefault("open_item", None)
+state.setdefault("seen", set())
+
+
+# ----------------------------------------------------------------- components
+def open_item(item_id: str, surface: str) -> None:
+    analytics.log_events(state.session, state.variant, surface, [item_id], "click")
+    state.open_item = item_id
+    state.viewed = [item_id] + [i for i in state.viewed if i != item_id][:19]
+
+
+def add_item(item_id: str, surface: str) -> None:
+    analytics.log_events(state.session, state.variant, surface, [item_id], "add_to_basket")
+    state.basket.append(item_id)
+    st.toast("Added to basket")
+
+
+def hide_item(item_id: str) -> None:
+    state.hidden.add(item_id)
+
+
+def shelf(title: str, cards: list[dict], surface: str, note: str = "", limit: int = 8) -> None:
+    cards = [c for c in cards if c["item_id"] not in state.hidden][:limit]
+    st.subheader(title)
+    if note:
+        st.caption(note)
+    if not cards:
+        st.info("No products match these filters. Try removing a category or raising the price limit.")
+        return
+    fresh = [c["item_id"] for c in cards if (surface, c["item_id"]) not in state.seen]
+    if fresh:  # one impression per product, surface and session
+        analytics.log_events(state.session, state.variant, surface, fresh, "impression")
+        state.seen.update((surface, i) for i in fresh)
+    for start in range(0, len(cards), 4):
+        for column, card in zip(st.columns(4), cards[start:start + 4]):
+            with column.container(border=True):
+                st.markdown(
+                    f"<div class='tile'>{ICONS[card['category']]}</div>"
+                    f"<div class='name'>{html.escape(card['name'].title())}</div>"
+                    f"<div class='meta'>£{card['price']:.2f} · {card['category']}</div>"
+                    f"<div class='why'>{html.escape(card['reason'])}</div>", unsafe_allow_html=True)
+                key = f"{surface}-{card['item_id']}"
+                a, b = st.columns(2, gap="small")
+                a.button("View", key=f"v-{key}", on_click=open_item, args=(card["item_id"], surface),
+                         width="stretch")
+                b.button("Add", key=f"a-{key}", on_click=add_item, args=(card["item_id"], surface),
+                         type="primary", width="stretch")
+                st.button("Not interested", key=f"h-{key}", on_click=hide_item, args=(card["item_id"],),
+                          type="tertiary", width="stretch")
+
+
+# -------------------------------------------------------------------- sidebar
+with st.sidebar:
+    st.title("🪺 Brightnest")
+    st.caption("Fictional retailer for a product case study. Product data: UCI Online Retail II (CC BY 4.0).")
+    page = st.radio("Page", ["Shop", "Your preferences", "Product analytics"], label_visibility="collapsed")
+    st.divider()
+    who = st.radio("Browsing as", ["New visitor", "Returning customer"])
+    customer = None
+    if who == "Returning customer":
+        counts = df.groupby("customer_id")["invoice"].nunique()
+        frequent = counts[counts.between(3, 15)].index[:200].tolist()
+        customer = st.selectbox("Anonymised customer ID", frequent)
+    personalise = st.toggle("Personalised recommendations", value=True,
+                            help="Off shows popular products and ignores your history.")
+    state.variant = "B" if personalise else "A"
+    st.divider()
+    chosen = st.multiselect("Categories", CATEGORIES, help="Derived from product names")
+    max_price = st.slider("Maximum price (£)", 1, 50, 50)
+    price_cap = None if max_price == 50 else max_price
+    st.caption(f"Basket: {len(state.basket)} item(s)")
+    if st.button("Reset session"):
+        for key in ("basket", "viewed", "hidden", "open_item", "seen"):
+            state.pop(key, None)
+        st.rerun()
+
+filters = {"categories": chosen or None, "max_price": price_cap}
+
+# ----------------------------------------------------------------------- shop
+if page == "Shop":
+    signals = state.viewed + state.basket
+    history = model.customer_history(customer) if customer else model.history_vector([])
+    if signals:
+        history = history.maximum(model.history_vector(signals)).tocsr()
+
+    if state.open_item:
+        item = model.items.loc[state.open_item]
+        with st.container(border=True):
+            left, right = st.columns([1, 4])
+            left.markdown(f"<div class='tile'>{ICONS[item['category']]}</div>", unsafe_allow_html=True)
+            right.subheader(item["name"].title())
+            right.write(f"£{item['price']:.2f} · {item['category']}")
+            right.button("Add to basket", key="detail-add", type="primary",
+                         on_click=add_item, args=(state.open_item, "product_page"))
+            right.button("Close", on_click=lambda: state.update(open_item=None))
+        related = [c for c in model.similar(state.open_item, 40)
+                   if (not chosen or c["category"] in chosen)
+                   and (price_cap is None or c["price"] <= price_cap)]
+        shelf("Similar products", related, "similar", limit=4)
+
+    query = st.text_input("Search products", placeholder="e.g. lunch bag, lantern, wrapping paper")
+    if query:
+        items = model.items[model.items["name"].str.contains(query, case=False, regex=False)]
+        if chosen:
+            items = items[items["category"].isin(chosen)]
+        if price_cap:
+            items = items[items["price"] <= price_cap]
+        ranked = sorted(items.index, key=lambda i: -model.popularity[model.index[i]])
+        shelf(f"Results for “{query}”",
+              [{"item_id": i, **items.loc[i][["name", "price", "category"]].to_dict(),
+                "reason": "Matches your search"} for i in ranked[:8]], "search")
+
+    if not personalise:
+        shelf("Popular right now", model.recommend(model.history_vector([]), 12, **filters), "popular",
+              "Personalisation is off.")
+    elif history.nnz == 0:
+        st.markdown("#### Tell us what you are shopping for")
+        interests = st.pills("Interests", CATEGORIES, selection_mode="multi", label_visibility="collapsed")
+        wanted = chosen or list(interests or [])
+        shelf("Popular in your interests" if wanted else "Popular right now",
+              model.recommend(history, 12, categories=wanted or None, max_price=price_cap), "cold_start",
+              "You have no history yet, so these are ranked by recent popularity.")
+    else:
+        shelf("Picked for you",
+              model.recommend(history, 12, max_per_category=category_cap, **filters), "for_you",
+              "Based on purchases, views and basket in this session. New to you only.")
+        if customer:
+            own = model.buy_again(model.customer_history(customer), 4, **filters)
+            if own:
+                shelf("Buy it again", own, "buy_again", limit=4)
+
+    shelf("Trending this month", model.trending(12, **filters), "trending",
+          f"Fastest-growing buyer numbers. Data ends {model.as_of:%d %B %Y}.", limit=4)
+
+# ---------------------------------------------------------------- preferences
+elif page == "Your preferences":
+    st.header("What shapes your recommendations")
+    if customer:
+        prefs = analytics.customer_preferences(df, model.items, customer)
+        a, b = st.columns(2)
+        a.metric("Past orders", prefs["orders"])
+        b.metric("Typical item price", f"£{prefs['typical_price']:.2f}")
+        mix = prefs["category_mix"].sort_values()
+        fig = px.bar(x=mix.values, y=mix.index, orientation="h", title="Share of purchased lines by category",
+                     color_discrete_sequence=[ACCENT])
+        fig.update_layout(xaxis_tickformat=".0%", xaxis_title=None, yaxis_title=None)
+        st.plotly_chart(fig, width="stretch")
+        st.write("**Bought most often:** " + ", ".join(n.title() for n in prefs["top_products"]))
+    else:
+        st.info("New visitors have no purchase history. Views and basket items in this session are used.")
+    st.write(f"**This session:** {len(state.viewed)} viewed, {len(state.basket)} in basket, "
+             f"{len(state.hidden)} hidden.")
+    st.caption("Turn off “Personalised recommendations” in the sidebar to ignore all of it.")
+
+# ------------------------------------------------------------------ analytics
+else:
+    st.header("Product analytics")
+    business, ml, demo, ab = st.tabs(["Business (historical)", "Model quality (offline)",
+                                      "Demo engagement", "A/B simulator"])
+    with business:
+        k = analytics.business_kpis(df)
+        cols = st.columns(4)
+        cols[0].metric("Revenue", f"£{k['revenue'] / 1e6:.2f}m")
+        cols[1].metric("Orders", f"{k['orders']:,}")
+        cols[2].metric("Average order value", f"£{k['average_order_value']:.0f}")
+        cols[3].metric("Repeat customer rate", f"{k['repeat_customer_rate']:.0%}")
+        trend = analytics.monthly_trend(df)
+        st.plotly_chart(px.bar(trend, x="month", y="revenue", title="Monthly revenue (£)",
+                               color_discrete_sequence=[ACCENT]), width="stretch")
+        st.caption(f"Identified, completed product purchases only. Final month is partial. The top 10% of "
+                   f"products earn {analytics.revenue_concentration(df):.0%} of revenue. These figures "
+                   "describe the past; none is attributable to this recommender.")
+    with ml:
+        if not RESULTS.exists():
+            st.warning("Run `python -m src.evaluation` to compute model metrics.")
+        else:
+            saved = json.loads(RESULTS.read_text(encoding="utf-8"))
+            table = pd.DataFrame(saved["test"]).T
+            st.dataframe(table.style.format("{:.4f}"), width="stretch")
+            st.plotly_chart(px.bar(x=table.index, y=table["ndcg"], title="NDCG@10 on the held-out 90 days",
+                                   color_discrete_sequence=[ACCENT]).update_layout(xaxis_title=None, yaxis_title=None),
+                            width="stretch")
+            st.caption(f"{saved['split']['evaluated_customers']:,} customers, products new to each customer. "
+                       "Offline accuracy does not show that the business will benefit.")
+    with demo:
+        table = analytics.funnel()
+        if table.empty:
+            st.info("No events yet. Browse the shop, then return here.")
+        else:
+            st.dataframe(table.style.format({"ctr": "{:.1%}", "add_rate": "{:.1%}"}, na_rep="-"),
+                         hide_index=True, width="stretch")
+        st.caption("Events from people clicking this local demo. This proves the instrumentation works; "
+                   "it is not customer behaviour.")
+    with ab:
+        st.warning("SIMULATION. No real experiment has been run. Rates below are assumptions you choose.")
+        a, b, c, d = st.columns(4)
+        baseline = a.number_input("Assumed control click rate", 0.005, 0.5, 0.20, 0.01, format="%.3f")
+        mde = b.number_input("Detectable lift (for sizing)", 0.01, 0.5, 0.22, 0.01)
+        worthwhile = c.number_input("Minimum worthwhile lift", 0.01, 0.5, 0.10, 0.01)
+        lift = d.number_input("Assumed true lift", -0.2, 0.5, 0.22, 0.01)
+        n = experiment.sample_size_per_group(baseline, mde)
+        st.metric("Customers needed per group (80% power, 5% significance)", f"{n:,}")
+        out = experiment.simulate(baseline, lift, n, min_lift=worthwhile)
+        low, high = out["ci95"]
+        st.write(f"Simulated control {out['rate_a']:.2%}, treatment {out['rate_b']:.2%}, difference "
+                 f"95% CI [{low:+.2%}, {high:+.2%}], p = {out['p_value']:.3f}")
+        st.write(f"**Simulated decision: {out['decision']}.** {out['why']}")
