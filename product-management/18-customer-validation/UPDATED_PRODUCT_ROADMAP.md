@@ -2,6 +2,34 @@
 
 Replaces the sequence in the [earlier roadmap](../12-product-roadmap/product-roadmap.md). Horizons are order, not dates.
 
+## Evidence status
+
+### Validated with customers
+**None.** No participant has been tested or interviewed.
+
+### Observed in the running app (not customer-validated)
+These are behaviours seen by inspection. Whether shoppers care is unknown.
+
+| Observation | State | Test in |
+|---|---|---|
+| Wrong "from your history" reason, lost interest after a click, off-screen product view, one-per-row on phones, no restore or basket removal | Fixed in Phase 18 | T1 to T5 (not phones) |
+| Chosen interest was cleared after visiting Your preferences | Fixed in Phase 19 | T4 |
+| One basket item can fill the shelf with near-identical variants | Open | T2, relevance check |
+| Internal experiment controls and analytics were visible to a shopper | Hidden in participant view (Phase 19); still in the demo view | All |
+| No product photos | Open, dataset limit | Relevance check |
+
+### Assumptions (all open)
+| Assumption | Evidence today |
+|---|---|
+| H1 Discovery failures are frequent | None |
+| H2 Trade buyers reorder, consumers discover | Dataset hint only |
+| H3 Reasons increase trust | None |
+| H4 Using purchase history is accepted | None |
+| H5 One experience cannot serve both segments | None |
+| H6 Gift buyers choose by recipient and budget | None |
+| H7 People want to dismiss suggestions | None |
+| Personalised lists help people find relevant products | Offline accuracy only |
+
 ## Strategy review
 
 | Question | Answer | Basis |
@@ -32,7 +60,7 @@ The score ranks effort-efficiency; dependencies still decide order.
 
 | Horizon | Goal | Exit gate |
 |---|---|---|
-| **Immediate** | Run the [research plan](CUSTOMER_VALIDATION_STRATEGY.md) | Findings recorded; hypotheses kept or rejected |
+| **Immediate** | Run the [usability round](../19-usability-testing/README.md), then the wider [research plan](CUSTOMER_VALIDATION_STRATEGY.md) | Findings recorded; hypotheses kept or rejected |
 | **Short** | Catalogue quality, accessibility, event pipeline | Baselines measured |
 | **Medium** | Experiment; dismissal feedback if interviews support it | Decision under the [framework](BUSINESS_IMPACT_FRAMEWORK.md) |
 | **Long** | Season-aware or learned ranking, production service | Proven lift |

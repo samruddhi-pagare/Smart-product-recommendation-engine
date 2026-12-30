@@ -29,6 +29,18 @@
 | Expectations | Pending |
 | Product opportunities | Pending |
 
+### Usability round ([analysis guide](../19-usability-testing/ANALYSIS_GUIDE.md))
+| Indicator | Result (n of N) | Threshold met? | Note |
+|---|---|---|---|
+| Task completion without help, T1 to T8 | | | |
+| Median ease per task | | | |
+| Tasks with repeated confusion | | | |
+| Reason understood | | | |
+| Personalised list rated above popular list | | | |
+| Found something new they would consider | | | |
+| Believability of reasons | | | |
+| Data comfort | | | |
+
 ## 4. Pain-point prioritisation matrix
 Score each observed pain 1 to 3 on three things. Priority = frequency × severity × gap (maximum 27).
 

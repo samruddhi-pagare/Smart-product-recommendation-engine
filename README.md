@@ -116,6 +116,7 @@ The first data build reads a large spreadsheet and takes a few minutes. Evaluati
 - [Recommendation feedback strategy](product-management/18-customer-validation/RECOMMENDATION_FEEDBACK_STRATEGY.md)
 - [Business impact framework](product-management/18-customer-validation/BUSINESS_IMPACT_FRAMEWORK.md)
 - [Customer research findings template (empty until research is run)](product-management/18-customer-validation/CUSTOMER_RESEARCH_FINDINGS_TEMPLATE.md)
+- [Customer testing package](product-management/19-usability-testing/README.md)
 - [Updated product roadmap](product-management/18-customer-validation/UPDATED_PRODUCT_ROADMAP.md)
 - [Phase 18 screenshots](reports/phase18-screenshots/README.md)
 - [Product validation report](reports/product-validation-report.md)

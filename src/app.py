@@ -1,6 +1,9 @@
 """Brightnest (fictional retailer) storefront demo and product analytics.
 
 Run: streamlit run src/app.py
+
+Usability testing: ?participant=P01 is the shopper's view, ?moderator=1 controls it.
+These addresses tidy the screen; they are not access control.
 """
 from __future__ import annotations
 
@@ -63,8 +66,62 @@ def load():
     return df, Recommender(config).fit(df), cap
 
 
+@st.cache_resource
+def study_store() -> dict:
+    """Scenario per participant code, shared between the moderator and participant tabs."""
+    return {}
+
+
 df, model, category_cap = load()
 state = st.session_state
+SCENARIOS = {"personalised": "List P: personalised (tasks T1 to T7)",
+             "popular": "List Q: popular (relevance check)",
+             "returning": "Sample returning customer (T8)"}
+
+
+def returning_customers() -> list:
+    counts = df.groupby("customer_id")["invoice"].nunique()
+    return counts[counts.between(3, 15)].index[:200].tolist()
+
+
+# ------------------------------------------------------------------ moderator
+def set_scenario(code: str, scenario: str) -> None:
+    study_store()[code]["scenario"] = scenario
+
+
+@st.fragment(run_every=2)
+def moderator_panel(code: str) -> None:
+    entry = study_store().get(code)
+    if entry is None:
+        st.info(f"No participant page is open for {code}. Open it first; this panel updates by itself.")
+        return
+    st.write(f"**Requested:** {SCENARIOS[entry['scenario']]}")
+    st.write(f"**On the participant's screen:** {SCENARIOS[entry['applied']]}")
+    for key, label in SCENARIOS.items():
+        st.button(label, key=f"sc-{key}", on_click=set_scenario, args=(code, key))
+    st.write(f"**Events logged for p-{code}, all sessions:** {analytics.unit_events(f'p-{code}') or 'none'}")
+
+
+if "moderator" in st.query_params:
+    st.header("Moderator controls")
+    st.caption("Keep this tab away from the participant.")
+    st.markdown(f"Events are saved to **`{analytics.EVENTS_DB.name}`**")
+    code = st.text_input("Participant code", placeholder="P01").strip().upper()
+    if code and not experiment.PARTICIPANT_CODE.fullmatch(code):
+        st.error("Use letters, numbers, - or _ only, up to 16 characters.")
+    elif code:
+        st.write("Participant address:")
+        st.code(f"http://localhost:8501/?participant={code}", language=None)
+        moderator_panel(code)
+    st.stop()
+
+# ---------------------------------------------------------------- participant
+participant = st.query_params.get("participant")
+if participant is not None:
+    participant = participant.strip().upper()
+    if not experiment.PARTICIPANT_CODE.fullmatch(participant):
+        st.error("This test link is incomplete. Please ask the moderator.")
+        st.stop()
 state.setdefault("session", uuid.uuid4().hex)
 state.setdefault("basket", [])
 state.setdefault("viewed", [])
@@ -75,8 +132,23 @@ state.setdefault("open_from", None)
 state.setdefault("max_price", 50)
 # What one shopper typed or chose; cleared when the shopper changes.
 SHOPPER_WIDGETS = {"categories": [], "max_price": 50, "query": "", "interests": []}
+# Streamlit forgets a widget that is not drawn, so keep interests across pages.
+if "interests" in state:
+    state.interests = state.interests
+state.setdefault("personalise", True)
+if participant:
+    if "scenario" not in state:  # a new session always starts personalised
+        state.scenario = "personalised"
+        study_store()[participant] = {"scenario": "personalised", "applied": "personalised"}
+    entry = study_store().setdefault(participant, {"scenario": state.scenario, "applied": state.scenario})
+    if entry["scenario"] != state.scenario:
+        state.scenario = entry["scenario"]
+        state.open_item = None
+        if state.scenario == "returning":  # "Buy it again" needs it
+            state.personalise = True
+    entry["applied"] = state.scenario
 # A visitor ID kept in the address bar survives page reloads.
-if "visitor" not in st.query_params:
+elif "visitor" not in st.query_params:
     st.query_params["visitor"] = uuid.uuid4().hex[:12]
 
 
@@ -161,26 +233,31 @@ if "flash" in state:
 with st.sidebar:
     st.title("🪺 Brightnest")
     st.caption("Fictional retailer for a product case study. Product data: UCI Online Retail II (CC BY 4.0).")
-    page = st.radio("Page", ["Shop", "Your preferences", "Product analytics"], label_visibility="collapsed")
+    pages = ["Shop", "Your preferences"] + ([] if participant else ["Product analytics"])
+    page = st.radio("Page", pages, label_visibility="collapsed")
     st.divider()
-    who = st.radio("Browsing as", ["New visitor", "Returning customer"])
     customer = None
-    if who == "Returning customer":
-        counts = df.groupby("customer_id")["invoice"].nunique()
-        frequent = counts[counts.between(3, 15)].index[:200].tolist()
-        customer = st.selectbox("Anonymised customer ID", frequent)
-    personalise = st.toggle("Personalised recommendations", value=True,
+    if participant:
+        if state.scenario == "returning":
+            customer = returning_customers()[0]
+    elif st.radio("Browsing as", ["New visitor", "Returning customer"]) == "Returning customer":
+        customer = st.selectbox("Anonymised customer ID", returning_customers())
+    personalise = st.toggle("Personalised recommendations", key="personalise",
                             help="Off shows popular products and ignores your history.")
-    penalise = st.toggle("Fewer like dismissed (experimental)", key="penalise", disabled=not personalise,
+    penalise = not participant and st.toggle("Fewer like dismissed (experimental)", key="penalise", disabled=not personalise,
                          help="Pushes down products named like ones you dismissed, in 'Picked for you' only. "
                               "Not validated with shoppers, so it is left out of experiment data.")
-    mode = st.selectbox("Home shelf", ["Experiment assignment", "Preview variant A", "Preview variant B"],
-                        help="Previews are logged but never counted as experiment data.")
-    state.context = experiment.context(
-        customer, st.query_params["visitor"],
-        preview=None if mode == "Experiment assignment" else mode[-1], opted_out=not personalise,
-        experimental=penalise and personalise)
-    st.caption(f"Variant {state.context['variant']} · {state.context['source'].replace('_', ' ')}")
+    if participant:
+        state.context = experiment.study_context(participant, popular=state.scenario == "popular",
+                                                 opted_out=not personalise)
+    else:
+        mode = st.selectbox("Home shelf", ["Experiment assignment", "Preview variant A", "Preview variant B"],
+                            help="Previews are logged but never counted as experiment data.")
+        state.context = experiment.context(
+            customer, st.query_params["visitor"],
+            preview=None if mode == "Experiment assignment" else mode[-1], opted_out=not personalise,
+            experimental=penalise and personalise)
+        st.caption(f"Variant {state.context['variant']} · {state.context['source'].replace('_', ' ')}")
     # Session signals belong to one shopper and must not follow a switch.
     if state.get("unit") != state.context["unit"]:
         if "unit" in state:
@@ -200,6 +277,13 @@ with st.sidebar:
                 st.button(f"Remove {name}", key=f"rm-{n}", on_click=state.basket.pop, args=(n,),
                           type="tertiary")
     st.button("Reset session", on_click=reset_session)
+    if participant:
+        @st.fragment(run_every=2)
+        def watch_moderator() -> None:
+            if study_store().get(participant, {}).get("scenario", state.scenario) != state.scenario:
+                st.rerun()
+
+        watch_moderator()
 
 filters = {"categories": chosen or None, "max_price": price_cap}
 
@@ -356,8 +440,8 @@ else:
         else:
             st.dataframe(table.style.format({"ctr": "{:.1%}", "add_rate": "{:.1%}"}, na_rep="-"),
                          hide_index=True, width="stretch")
-        st.caption("Events from people clicking this local demo. This proves the instrumentation works; "
-                   "it is not customer behaviour.")
+        st.caption("Events from people clicking this local demo, including rehearsals and usability sessions. "
+                   "This is not behaviour from a live shop.")
         st.subheader("Experiment instrumentation check")
         st.dataframe(analytics.experiment_summary().style.format(
             {"click_rate": "{:.0%}", "add_rate": "{:.0%}", "hide_rate": "{:.0%}"}, na_rep="-"),

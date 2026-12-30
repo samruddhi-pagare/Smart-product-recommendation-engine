@@ -183,3 +183,23 @@ cython_debug/
 data/raw/
 data/processed/
 data/*.db
+
+# Usability study: participant data never belongs in this public repository
+data/
+*.db
+*.db-*
+*.db.*
+*.sqlite*
+participant-data/
+pilot-data/
+pilot-notes*
+feedback.csv
+feedback_*.csv
+!feedback_template.csv
+FEEDBACK_FORM_*
+*.mp4
+*.mov
+*.m4a
+*.mp3
+*.wav
+*.webm

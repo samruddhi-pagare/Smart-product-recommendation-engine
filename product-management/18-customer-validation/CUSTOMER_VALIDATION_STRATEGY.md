@@ -47,6 +47,8 @@ One person may qualify for several profiles; assign the one that brought them in
 
 Run a pilot with one person and fix unclear questions before counting sessions.
 
+The first usability round with 5 to 8 shoppers uses the [customer testing package](../19-usability-testing/README.md), which replaces the demo tasks in section 8a for that round.
+
 ## 5. Interview script (15 questions)
 1. Tell me about the last thing you bought online. How did you find it?
 2. Tell me about a recent time you could not find what you wanted. What did you do?

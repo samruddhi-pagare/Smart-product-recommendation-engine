@@ -1,5 +1,8 @@
 """Unit tests on a small hand-made dataset (no download needed)."""
+import os
 import sqlite3
+import subprocess
+import sys
 from contextlib import closing
 
 import numpy as np
@@ -8,7 +11,7 @@ import pytest
 
 from src import analytics, experiment
 from src.backtest import window
-from src.data_processing import categorise, clean
+from src.data_processing import ROOT, categorise, clean
 from src.evaluation import Evaluation, choose_cap, ranking_metrics, temporal_split
 from src.recommendation import Config, Recommender
 
@@ -207,3 +210,29 @@ def test_summary_reports_guardrail_rates(tmp_path):
         analytics.log_events("s", "B", "main", ["1"], event, db, **real)
     row = analytics.experiment_summary(db).set_index("variant").loc["B"]
     assert row["add_rate"] == 1 and row["hide_rate"] == 1 and row["click_rate"] == 0
+
+
+def test_participant_is_always_personalised_unless_asked(tmp_path):
+    who = experiment.study_context("P01")
+    assert (who["unit"], who["variant"], who["source"], who["eligible"]) == ("p-P01", "B", "study", False)
+    assert experiment.study_context("P01", popular=True)["variant"] == "A"
+    assert experiment.study_context("P01", opted_out=True)["variant"] == "A"
+    assert not experiment.PARTICIPANT_CODE.fullmatch("") and not experiment.PARTICIPANT_CODE.fullmatch("P 1")
+
+
+def test_participant_events_are_attributed_and_never_analysed(tmp_path):
+    db = tmp_path / "events.db"
+    for code in ("P01", "P02"):
+        analytics.log_events("s" + code, "B", "main", ["1"], "impression", db,
+                             **{k: v for k, v in experiment.study_context(code).items() if k != "variant"})
+    assert analytics.unit_events("p-P01", db) == {"impression": 1}
+    assert analytics.experiment_summary(db)["exposed_users"].sum() == 0
+
+
+def test_pilot_events_file_is_separate_from_the_default():
+    code = "from src import analytics; print(analytics.EVENTS_DB.name)"
+    run = lambda env: subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True,
+                                     text=True, check=True).stdout.strip()
+    env = {k: v for k, v in os.environ.items() if k != "BRIGHTNEST_EVENTS_DB"}
+    assert run(env) == "events.db"
+    assert run({**env, "BRIGHTNEST_EVENTS_DB": "data/pilot_events.db"}) == "pilot_events.db"

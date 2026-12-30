@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 
 import numpy as np
 from scipy.stats import chi2, norm
 
 
 EXPERIMENT = "reco-home-v1"
+PARTICIPANT_CODE = re.compile(r"[A-Z0-9_-]{1,16}")
 
 
 def context(customer_id: int | None, visitor_id: str, preview: str | None = None,
@@ -34,6 +36,16 @@ def context(customer_id: int | None, visitor_id: str, preview: str | None = None
         variant, source = assign(unit), "experiment"
     return {"unit": unit, "variant": variant, "source": source,
             "eligible": customer_id is not None and source == "experiment"}
+
+
+def study_context(code: str, popular: bool = False, opted_out: bool = False) -> dict:
+    """A usability-test participant: fixed list, own ID, never experiment data.
+
+    Personalised (B) unless the moderator asks for the popular list or the
+    participant switches personalisation off.
+    """
+    return {"unit": f"p-{code}", "variant": "A" if popular or opted_out else "B",
+            "source": "study", "eligible": False}
 
 
 def assign(customer_id: str, experiment: str = EXPERIMENT) -> str:

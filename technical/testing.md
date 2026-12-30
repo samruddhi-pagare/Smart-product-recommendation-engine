@@ -1,6 +1,6 @@
 # Testing
 
-`pytest -q` runs 22 tests on small hand-made data (no download needed).
+`pytest -q` runs 25 tests on small hand-made data (no download needed).
 
 | Area | Covered |
 |---|---|
@@ -17,6 +17,8 @@ New visitor shelf, returning customer shelf with reasons, product panel with sim
 Phase 17 check: a variant B and a variant A returning customer, and the instrumentation table.
 
 Phase 18 check: desktop and 375 px mobile; interest picker, product dialog (add, view, dismiss, close), basket list and remove, restore, search, personalisation off, reset, experimental switch, analytics. Found and fixed: adding from the dialog blanked the page, because a toast was drawn from a dialog callback.
+
+Phase 19 check: participant and moderator views. A scripted run (not committed) covered the eight usability tasks, session isolation, attribution, the separate pilot event file and the unchanged demo view; a two-tab browser run covered list switching, the product view, basket removal, search, off-switch and reset.
 
 ## Not tested
 Committed automated UI tests, the category and price filters in a real browser, concurrency, load, other browsers, real devices, screen readers or a full accessibility audit.

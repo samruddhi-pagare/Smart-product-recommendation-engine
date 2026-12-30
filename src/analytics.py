@@ -5,6 +5,7 @@ Recommendation CTR and conversion cannot be computed from the transaction data
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,7 +15,8 @@ import pandas as pd
 
 from src.data_processing import ROOT
 
-EVENTS_DB = ROOT / "data" / "events.db"
+# A usability pilot sets BRIGHTNEST_EVENTS_DB so its events never mix with test clicks.
+EVENTS_DB = ROOT / (os.environ.get("BRIGHTNEST_EVENTS_DB") or "data/events.db")
 EVENT_TYPES = ("impression", "click", "add_to_basket", "hide")
 
 
@@ -107,6 +109,12 @@ def funnel(path: Path = EVENTS_DB) -> pd.DataFrame:
     table["add_rate"] = table["add_to_basket"] / table["impression"].where(table["impression"] > 0)
     table.columns.name = None
     return table.reset_index()
+
+
+def unit_events(unit: str, path: Path = EVENTS_DB) -> dict[str, int]:
+    """Event counts for one shopper, so a moderator can check attribution."""
+    with closing(_connect(path)) as con:
+        return dict(con.execute("SELECT event, COUNT(*) FROM events WHERE unit = ? GROUP BY event", (unit,)))
 
 
 def experiment_summary(path: Path = EVENTS_DB) -> pd.DataFrame:
