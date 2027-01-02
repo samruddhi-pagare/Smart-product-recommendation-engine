@@ -31,7 +31,7 @@ This is the usability round. The wider research plan (interviews, survey, shop o
 **Invite** about twice as many as you need. Run one pilot first and do not count it.
 
 **Invitation message**
-> Hi, I'm doing a portfolio study on how people find things to buy online. It takes about 45 minutes: a short chat, then trying a demo shop on my laptop. Nothing is sold and your name isn't recorded. Would you be willing?
+> Hi, I'm doing a portfolio study on how people find things to buy online. It takes about 50 minutes: a short chat, then trying a demo shop on my laptop. Nothing is sold and your name isn't recorded. Would you be willing?
 
 **Screener**
 1. How often have you ordered online in the last 3 months?
@@ -41,7 +41,7 @@ This is the usability round. The wider research plan (interviews, survey, shop o
 5. Are you 18 or over?
 
 **Consent (read aloud)**
-> I'm studying how people find products online, as a portfolio project. It takes about 45 minutes. I'll take notes under a code, not your name. The demo records what you click, under the same code, on this laptop only. You can skip anything or stop at any time. May I continue? May I record the screen and audio? I'll delete recordings once notes are written.
+> I'm studying how people find products online, as a portfolio project. It takes about 50 minutes. I'll take notes under a code, not your name. The demo records what you click, under the same code, on this laptop only. You can skip anything or stop at any time. May I continue? May I record the screen and audio? I'll delete recordings once notes are written.
 
 ## Where sessions can happen
 The app listens only on this laptop. Run sessions in person, or over a video call where you share your screen and give the participant remote control. Nothing is deployed. Phones cannot connect, so this round does not test mobile.

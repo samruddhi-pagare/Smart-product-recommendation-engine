@@ -17,6 +17,8 @@ Decide, as cheaply as possible, whether to invest, and define the product that w
 6. **Evaluated** on a time-ordered split with settings chosen on validation only.
 7. **Built** a storefront demo with analytics and event logging.
 8. **Designed** an experiment sized to the traffic actually plausible.
+9. **Re-checked** the evidence with fairly tuned baselines and fixed usability faults found by inspection.
+10. **Prepared** a usability round with separate participant and moderator views. It has not been run.
 
 ## Results
 
@@ -35,7 +37,7 @@ Decide, as cheaply as possible, whether to invest, and define the product that w
 - Traffic is too low to detect modest lifts, and the plan says so.
 
 ## What I would do next
-Interview buyers using the research plan, add a category and stock feed, log control traffic for a real baseline, then decide whether an A/B test can answer anything at that traffic.
+Run the [usability round](../product-management/19-usability-testing/README.md) with 5 to 8 shoppers, interview buyers using the research plan, add a category and stock feed, log control traffic for a real baseline, then decide whether an A/B test can answer anything at that traffic.
 
 ## What this does not show
 Revenue impact, customer preference for explanations, performance on current consumer behaviour, or production engineering.

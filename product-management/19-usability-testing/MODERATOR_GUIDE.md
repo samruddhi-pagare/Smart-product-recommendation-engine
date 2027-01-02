@@ -47,7 +47,7 @@ Never reset once real participants have used it.
 3. The list is personalised automatically once there is something to personalise from. Nothing else to set.
 
 ## Moderator controls
-Open `http://localhost:8501/?moderator=1` in a **second tab**, enter the same code, and keep that tab away from the participant. Open the participant tab first.
+Open `http://localhost:8501/?moderator=1` in a **separate browser window**, enter the same code, and keep that window minimised or out of the participant's sight (on a video call, share only the participant window). Never open `http://localhost:8501/` without `?participant=` or `?moderator=1`: that is the demo view, and it logs events as experiment data. Open the participant tab first.
 
 | Button | Use |
 |---|---|

@@ -11,6 +11,8 @@
 
 **Answer so far:** offline, probably. With every method tuned separately, a hybrid recommender predicted new purchases better than a best-seller list in all three time windows tested: **+35% NDCG@10** on the final 90 days, +79% and +120% on two earlier ones. Its edge over plain collaborative filtering is small (+3% to +8%). Whether any of this changes what shoppers do is **unknown**.
 
+**Status:** usability testing with shoppers is [prepared](product-management/19-usability-testing/README.md) but not yet run. → [One-page project summary](reports/SUBMISSION_SUMMARY.md)
+
 **Recommendation:** interview customers first; then decide whether an A/B test is worth running at this traffic.
 
 ## Business problem and opportunity
@@ -109,6 +111,7 @@ pytest -q
 The first data build reads a large spreadsheet and takes a few minutes. Evaluation is optional for the app, since results are committed.
 
 ## Documentation
+- [One-page project summary](reports/SUBMISSION_SUMMARY.md)
 - [Final case study](reports/final-case-study.md)
 - [Product maturity audit](reports/product-audit-phase17.md)
 - [Phase 18 product review](reports/PHASE_18_PRODUCT_REVIEW.md)

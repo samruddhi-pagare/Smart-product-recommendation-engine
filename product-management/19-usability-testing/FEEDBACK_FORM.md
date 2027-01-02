@@ -5,6 +5,19 @@ Print one per participant. Keep filled forms outside the repository.
 **Code:** P__  **Date:** ______  **Pilot?** yes / no  **In person / remote**  **First list:** P / Q
 **Online orders, last 3 months:** ___  **Gift bought online, last 6 months:** yes / no  **Recent failed search:** yes / no
 
+**Consent read and agreed:** yes / no  **Recording agreed:** screen yes / no, audio yes / no  **18 or over:** yes / no
+
+## Background answers (questions in the moderator guide)
+1. ______
+
+2. ______
+
+3. ______
+
+4. ______
+
+5. ______
+
 ## Tasks
 
 | Task | Completed (yes / help / no) | Seconds | Ease 1-7 | Confusion signs (W, H, U, B) | What happened | Their words |
@@ -29,8 +42,19 @@ Print one per participant. Keep filled forms outside the repository.
 
 Found something they would consider and would not have found alone: yes / no. What: ______
 
+## Debrief answers (questions 1 to 5 in the moderator guide)
+1. ______
+
+2. ______
+
+3. ______
+
+4. ______
+
+5. ______
+
 ## Ratings
-Believe the stated reasons (1-5): ___  Comfortable with data used (1-5): ___
+Believe the stated reasons (1-5): ___  Comfortable with data used (1-5): ___  Why they believe or doubt the reasons: ______
 
 ## Observations (one per line)
 | Type (behaviour / problem / workaround / expectation / opinion) | Task | Observation | Direct words |
