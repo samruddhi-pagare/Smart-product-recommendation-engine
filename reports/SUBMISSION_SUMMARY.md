@@ -11,6 +11,7 @@ Can personalisation improve product discovery over a best-seller list without lo
 |---|---|---|
 | Product management | Discovery, competitor review, strategy, PRD, design, AI strategy, metrics, experiment plan, decisions, risks, roadmap | [product-management](../product-management/) |
 | Working product | Storefront with explained recommendations, search, basket, dismiss and restore, personalisation off-switch, analytics | [src/app.py](../src/app.py) |
+| Service prototype | HTTP API with access keys, stock filtering and an optional variety setting. Not deployed | [service](../technical/service.md) |
 | Models | Popularity, content, collaborative and hybrid, compared on time-ordered splits | [model evaluation](../technical/model-evaluation.md) |
 | Integrity review | Fairer backtest; the earlier +71% headline withdrawn | [audit](product-audit-phase17.md) |
 | Customer validation plan | Research strategy, feedback-aware ranking (experimental), business impact framework | [Phase 18 review](PHASE_18_PRODUCT_REVIEW.md) |

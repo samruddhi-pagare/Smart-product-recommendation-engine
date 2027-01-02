@@ -111,6 +111,7 @@ pytest -q
 The first data build reads a large spreadsheet and takes a few minutes. Evaluation is optional for the app, since results are committed.
 
 ## Documentation
+- [Recommendation service (HTTP API, prototype)](technical/service.md)
 - [One-page project summary](reports/SUBMISSION_SUMMARY.md)
 - [Final case study](reports/final-case-study.md)
 - [Product maturity audit](reports/product-audit-phase17.md)

@@ -25,6 +25,7 @@ flowchart LR
 | `src/experiment.py` | Assignment, sample size, tests, decision rule |
 | `src/backtest.py` | Multi-window evaluation under protocol v2 |
 | `src/session_eval.py` | Offline check of basket weight and dismissal cost |
+| `src/service.py` | HTTP recommendation service; see [service](service.md) |
 | `src/app.py` | Storefront and dashboard; `?participant=` and `?moderator=1` views for usability testing |
 
 **Request path:** history vector (past purchases plus session views and basket, basket weighted 2) → multiply by precomputed item similarities → weighted sum → filter → rank → attach reason.
