@@ -1,6 +1,6 @@
 # Testing
 
-`pytest -q` runs 41 tests on small hand-made data (no download needed).
+`pytest -q` runs 54 tests on small hand-made data (no download needed).
 
 | Area | Covered |
 |---|---|

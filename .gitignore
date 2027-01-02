@@ -191,6 +191,9 @@ data/
 *.db.*
 *.sqlite*
 participant-data/
+*.pem
+*.key
+*.crt
 pilot-data/
 pilot-notes*
 feedback.csv

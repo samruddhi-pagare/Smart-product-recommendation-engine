@@ -13,6 +13,7 @@ import hmac
 import json
 import math
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -20,11 +21,13 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from src.data_processing import ROOT, load_transactions
+from src.event_store import EVENTS, LABEL, EventStore, StoreFull
 from src.recommendation import Config, Recommender
 
 RESULTS = ROOT / "reports" / "evaluation_results.json"
@@ -32,6 +35,7 @@ MAX_BODY = 20_000          # bytes
 MAX_ITEMS = 100            # per basket, viewed or dismissed list
 MAX_LIMIT = 50
 MIN_KEY_LENGTH = 16
+MAX_FAILURES = 30          # wrong keys per minute from one address before it is blocked
 # With variety on, a product whose name is this similar to one already chosen is
 # moved to the back. Set by eye; its effect on accuracy has not been measured.
 VARIETY_SIMILARITY = 0.25
@@ -111,7 +115,7 @@ def _number(value, name: str) -> float | None:
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise BadRequest(f"{name} must be a number") from None
     if isinstance(value, bool) or not math.isfinite(number):
         raise BadRequest(f"{name} must be a number")
@@ -119,7 +123,7 @@ def _number(value, name: str) -> float | None:
 
 
 def _limit(value) -> int:
-    if isinstance(value, str) and value.isdigit():
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,3}", value):
         value = int(value)
     if type(value) is not int or not 1 <= value <= MAX_LIMIT:
         raise BadRequest(f"limit must be a whole number from 1 to {MAX_LIMIT}")
@@ -161,23 +165,68 @@ def recommendations(model: Recommender, feed: Feed, body: dict, category_cap=Non
     return {"personalised": bool(history.nnz), "items": vary(model, cards, limit) if variety else cards}
 
 
+def record(model: Recommender, store: EventStore, body: dict) -> dict:
+    known = {"session", "event", "item_ids", "surface"}
+    if not isinstance(body, dict) or set(body) - known:
+        raise BadRequest(f"Send a JSON object using only: {', '.join(sorted(known))}")
+    session, event, surface = body.get("session"), body.get("event"), body.get("surface", "main")
+    for name, value in (("session", session), ("surface", surface)):
+        if not isinstance(value, str) or not LABEL.fullmatch(value):
+            raise BadRequest(f"{name} must be 1 to 64 letters, numbers, - or _")
+    if event not in EVENTS:
+        raise BadRequest(f"event must be one of: {', '.join(EVENTS)}")
+    items = _strings(body, "item_ids")
+    if not items or any(i not in model.index for i in items):
+        raise BadRequest("item_ids must list at least one known product")
+    return {"recorded": store.add(session, event, items, surface)}
+
+
+class SafeHeaders:
+    """Stop caching and type guessing; over HTTPS, tell clients to stay on HTTPS."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        async def add(message):
+            if message["type"] == "http.response.start":
+                extra = [(b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff")]
+                if scope.get("scheme") == "https":
+                    extra.append((b"strict-transport-security", b"max-age=31536000"))
+                message["headers"] = [*message["headers"], *extra]
+            await send(message)
+
+        await self.app(scope, receive, add if scope["type"] == "http" else send)
+
+
 def create_app(model: Recommender, keys: list[str], feed: Feed | None = None,
-               rate_limit: int = 600, category_cap=None) -> Starlette:
+               rate_limit: int = 600, category_cap=None, store: EventStore | None = None) -> Starlette:
     if not keys or any(len(k) < MIN_KEY_LENGTH for k in keys):
         raise ValueError(f"Set at least one API key of {MIN_KEY_LENGTH} or more characters")
     feed = feed or Feed(None)
     digests = [hashlib.sha256(k.encode()).digest() for k in keys]
     recent: list[deque] = [deque() for _ in keys]
+    failures: dict[str, deque] = {}
 
     def error(status: int, message: str) -> JSONResponse:
         return JSONResponse({"error": message}, status_code=status)
 
     def check(request: Request) -> JSONResponse | None:
+        now = time.monotonic()
+        address = request.client.host if request.client else ""
+        missed = failures.get(address, ())
+        while missed and now - missed[0] > 60:
+            missed.popleft()
+        if len(missed) >= MAX_FAILURES:
+            return error(429, "Too many wrong keys; retry within a minute")
         given = hashlib.sha256(request.headers.get("x-api-key", "").encode()).digest()
         matches = [hmac.compare_digest(given, digest) for digest in digests]
         if not any(matches):
+            if len(failures) >= 10_000:  # bound the memory a scan can use
+                failures.clear()
+            failures.setdefault(address, deque()).append(now)
             return error(401, "Missing or wrong X-API-Key")
-        calls, now = recent[matches.index(True)], time.monotonic()
+        calls = recent[matches.index(True)]
         while calls and now - calls[0] > 60:
             calls.popleft()
         if len(calls) >= rate_limit:
@@ -190,7 +239,7 @@ def create_app(model: Recommender, keys: list[str], feed: Feed | None = None,
         return JSONResponse({"status": "degraded" if feed.error else "ok", "products": len(model.item_ids),
                              "data_as_of": str(model.as_of.date()), "catalogue_error": bool(feed.error)})
 
-    async def recommend(request: Request):
+    async def with_body(request: Request, handle):
         if refused := check(request):
             return refused
         raw = bytearray()
@@ -200,11 +249,24 @@ def create_app(model: Recommender, keys: list[str], feed: Feed | None = None,
                 return error(413, "Request is too large")
         try:
             body = json.loads(raw or b"{}")
-            return JSONResponse(await run_in_threadpool(recommendations, model, feed, body, category_cap))
+            return JSONResponse(await run_in_threadpool(handle, body))
+        except StoreFull:
+            return error(507, "Event storage is full")
         except BadRequest as problem:
             return error(400, str(problem))
         except (ValueError, RecursionError):
             return error(400, "Body must be valid JSON")
+
+    async def recommend(request: Request):
+        return await with_body(request, lambda body: recommendations(model, feed, body, category_cap))
+
+    async def add_events(request: Request):
+        return await with_body(request, lambda body: record(model, store, body))
+
+    async def event_summary(request: Request):
+        if refused := check(request):
+            return refused
+        return JSONResponse({"surfaces": await run_in_threadpool(store.summary)})
 
     async def similar(request: Request):
         if refused := check(request):
@@ -231,12 +293,16 @@ def create_app(model: Recommender, keys: list[str], feed: Feed | None = None,
         cards = await run_in_threadpool(model.trending, limit + len(blocked))
         return JSONResponse({"items": [c for c in cards if c["item_id"] not in blocked][:limit]})
 
-    return Starlette(routes=[
+    routes = [
         Route("/health", health),
         Route("/v1/recommendations", recommend, methods=["POST"]),
         Route("/v1/products/{item_id}/similar", similar),
         Route("/v1/trending", trending),
-    ])
+    ]
+    if store:
+        routes += [Route("/v1/events", add_events, methods=["POST"]),
+                   Route("/v1/events/summary", event_summary)]
+    return Starlette(routes=routes, middleware=[Middleware(SafeHeaders)])
 
 
 def load_model() -> tuple[Recommender, int | None]:
@@ -249,6 +315,22 @@ def load_model() -> tuple[Recommender, int | None]:
     return Recommender(config).fit(load_transactions()), cap
 
 
+def server_options(env) -> dict:
+    """Where to listen and how. Refuses to send keys unencrypted beyond this machine by accident."""
+    host = env.get("BRIGHTNEST_HOST") or "127.0.0.1"
+    cert, key = env.get("BRIGHTNEST_TLS_CERT"), env.get("BRIGHTNEST_TLS_KEY")
+    if bool(cert) != bool(key):
+        raise SystemExit("Set both BRIGHTNEST_TLS_CERT and BRIGHTNEST_TLS_KEY, or neither")
+    if not cert and host not in ("127.0.0.1", "localhost", "::1") and env.get("BRIGHTNEST_ALLOW_HTTP") != "yes":
+        raise SystemExit("Refusing plain HTTP on a network address: set the TLS files, or "
+                         "BRIGHTNEST_ALLOW_HTTP=yes if a proxy in front handles HTTPS")
+    options = {"host": host, "port": int(env.get("BRIGHTNEST_PORT") or 8600), "server_header": False,
+               "limit_concurrency": 200, "timeout_keep_alive": 5}
+    if cert:
+        options.update(ssl_certfile=cert, ssl_keyfile=key)
+    return options
+
+
 def main() -> None:
     import uvicorn
 
@@ -256,12 +338,12 @@ def main() -> None:
     if not keys:
         raise SystemExit("Set BRIGHTNEST_API_KEYS before starting the service")
     path = os.environ.get("BRIGHTNEST_CATALOGUE")
+    options = server_options(os.environ)  # fail before the slow model load
+    events = ROOT / (os.environ.get("BRIGHTNEST_SERVICE_EVENTS") or "data/service_events.db")
     model, cap = load_model()
     app = create_app(model, keys, Feed(ROOT / path if path else None),
-                     int(os.environ.get("BRIGHTNEST_RATE_LIMIT") or 600), cap)
-    # Local by default. Put a TLS proxy in front before exposing it.
-    uvicorn.run(app, host=os.environ.get("BRIGHTNEST_HOST") or "127.0.0.1",
-                port=int(os.environ.get("BRIGHTNEST_PORT") or 8600), server_header=False)
+                     int(os.environ.get("BRIGHTNEST_RATE_LIMIT") or 600), cap, EventStore(events))
+    uvicorn.run(app, **options)
 
 
 if __name__ == "__main__":

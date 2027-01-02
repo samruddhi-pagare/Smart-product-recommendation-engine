@@ -1,6 +1,10 @@
 """The HTTP service, run for real on a local port with a small hand-made catalogue."""
 import json
+import os
+import shutil
 import socket
+import ssl
+import subprocess
 import threading
 import time
 import urllib.error
@@ -10,8 +14,9 @@ import pandas as pd
 import pytest
 import uvicorn
 
+from src.event_store import EventStore
 from src.recommendation import Config, Recommender
-from src.service import Feed, create_app, vary
+from src.service import Feed, create_app, server_options, vary
 
 KEY = "test-key-not-a-secret-0001"
 NAMES = {"10001": "RED HOT WATER BOTTLE", "10002": "BLUE HOT WATER BOTTLE",
@@ -28,11 +33,11 @@ def model():
     return Recommender(Config()).fit(frame)
 
 
-def serve(app):
+def serve(app, **tls):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", **tls))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
@@ -124,3 +129,78 @@ def test_rate_limit_and_weak_keys(model):
 def test_variety_moves_near_identical_products_back(model):
     cards = [{"item_id": i} for i in ("10001", "10002", "10003", "20001", "30001")]
     assert [c["item_id"] for c in vary(model, cards, 4)] == ["10001", "10002", "20001", "30001"]
+
+
+@pytest.fixture()
+def tracked(model, tmp_path):
+    store = EventStore(tmp_path / "events.db")
+    server, thread, url = serve(create_app(model, [KEY], store=store))
+    yield url, store
+    server.should_exit = True
+    thread.join()
+
+
+def test_events_are_stored_and_summarised(tracked):
+    url, _ = tracked
+    for event, items in (("impression", ["10001", "10002"]), ("click", ["10001"]), ("purchase", ["10001"])):
+        assert call(url + "/v1/events", {"session": "s1", "event": event, "item_ids": items})[0] == 200
+    row = call(url + "/v1/events/summary")[1]["surfaces"][0]
+    assert (row["impression"], row["ctr"], row["purchase_rate"]) == (2, 0.5, 0.5)
+    assert call(url + "/v1/events/summary", key=None)[0] == 401
+
+
+@pytest.mark.parametrize("change", [{"event": "refund"}, {"session": "a b"}, {"session": "x' OR 1=1"},
+                                    {"item_ids": []}, {"item_ids": ["99999"]}, {"surface": "<b>"},
+                                    {"customer_id": 1}])
+def test_bad_events_are_refused(tracked, change):
+    url, store = tracked
+    body = {"session": "s1", "event": "click", "item_ids": ["10001"], **change}
+    assert call(url + "/v1/events", body)[0] == 400
+    assert store.summary() == []
+
+
+def test_full_event_store_refuses_more(model, tmp_path):
+    server, thread, url = serve(create_app(model, [KEY], store=EventStore(tmp_path / "e.db", max_bytes=1)))
+    assert call(url + "/v1/events", {"session": "s", "event": "click", "item_ids": ["10001"]})[0] == 507
+    server.should_exit = True
+    thread.join()
+
+
+def test_hostile_numbers_do_not_crash(service):
+    url, _ = service
+    assert call(url + "/v1/recommendations", raw=b'{"max_price":1' + b"0" * 400 + b"}")[0] == 400
+    for limit in ("9" * 5000, "%C2%B2", "-1", "1.5"):
+        assert call(url + "/v1/trending?limit=" + limit)[0] == 400
+
+
+def test_wrong_keys_are_throttled(service):
+    url, _ = service
+    codes = [call(url + "/v1/trending", key=f"wrong-key-number-{n:04}")[0] for n in range(35)]
+    assert codes[:30] == [401] * 30 and set(codes[30:]) == {429}
+
+
+def test_plain_http_is_refused_beyond_this_machine():
+    assert "ssl_certfile" not in server_options({})
+    for env in ({"BRIGHTNEST_HOST": "0.0.0.0"}, {"BRIGHTNEST_TLS_CERT": "a.crt"}):
+        with pytest.raises(SystemExit):
+            server_options(env)
+    assert server_options({"BRIGHTNEST_HOST": "0.0.0.0", "BRIGHTNEST_ALLOW_HTTP": "yes"})
+    secure = server_options({"BRIGHTNEST_HOST": "0.0.0.0", "BRIGHTNEST_TLS_CERT": "a", "BRIGHTNEST_TLS_KEY": "b"})
+    assert (secure["ssl_certfile"], secure["ssl_keyfile"]) == ("a", "b")
+
+
+@pytest.mark.skipif(not shutil.which("openssl"), reason="openssl is needed to make a test certificate")
+def test_https_works_and_a_strange_certificate_is_not_trusted(model, tmp_path):
+    cert, key = tmp_path / "t.crt", tmp_path / "t.key"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-keyout", str(key), "-out", str(cert)],
+                   check=True, capture_output=True, env={**os.environ, "MSYS_NO_PATHCONV": "1"})
+    server, thread, url = serve(create_app(model, [KEY]), ssl_certfile=str(cert), ssl_keyfile=str(key))
+    url = url.replace("http:", "https:")
+    with urllib.request.urlopen(url + "/health", context=ssl.create_default_context(cafile=cert)) as response:
+        assert response.status == 200 and response.headers["strict-transport-security"]
+    with pytest.raises(urllib.error.URLError):
+        urllib.request.urlopen(url + "/health", context=ssl.create_default_context())
+    server.should_exit = True
+    thread.join()
