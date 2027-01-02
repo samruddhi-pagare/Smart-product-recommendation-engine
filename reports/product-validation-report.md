@@ -1,5 +1,7 @@
 # Phase 16: Product Validation Report
 
+> **Historical record from Phase 16.** Counts and gaps below describe the project at that time. For the current state see the [project summary](SUBMISSION_SUMMARY.md) and [testing](../technical/testing.md).
+
 **Date:** 30 December 2026 · **Verdict:** ready to present as a case study and demo. **Not ready** for production or for any claim of business impact.
 
 ## Checks performed
